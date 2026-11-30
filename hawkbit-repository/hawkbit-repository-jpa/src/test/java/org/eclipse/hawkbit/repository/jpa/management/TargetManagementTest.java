@@ -91,6 +91,11 @@ class TargetManagementTest extends AbstractRepositoryManagementWithMetadataTest<
     protected void setMetadataSupport() {
         metadataSupport = new MetadataSupport<>() {
 
+            @Override
+            public void createMetadata(final Long id, final String key, final String value) {
+                targetManagement.createMetadata(toControllerId(id), key, value);
+            }
+
             @SuppressWarnings("unchecked")
             @Override
             public void createMetadata(final Long id, final Map<String, ? extends String> metadata) {
@@ -116,11 +121,6 @@ class TargetManagementTest extends AbstractRepositoryManagementWithMetadataTest<
                 return targetManagement.get(id).getControllerId();
             }
         };
-    }
-
-    @Override
-    protected void createMetadata(final Long id, final String key, final String value) {
-        targetManagement.createMetadata(targetManagement.get(id).getControllerId(), key, value);
     }
 
     /**

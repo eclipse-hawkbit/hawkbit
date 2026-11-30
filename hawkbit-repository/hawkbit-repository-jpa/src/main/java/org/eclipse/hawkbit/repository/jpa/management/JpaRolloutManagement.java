@@ -713,12 +713,12 @@ public class JpaRolloutManagement implements RolloutManagement {
                 : RolloutSpecification.isDeleted(mode == SoftDeletedMode.ONLY_SOFT_DELETED, sort);
     }
 
-    // returns the validated distribution set, re-read if detached so that its lazy relations could be navigated
+    // returns the validated distribution set, re-read if detached or not a JPA entity so that its lazy relations could be navigated
     private JpaDistributionSet validateDs(final Create rollout) {
         final DistributionSet requested = rollout.getDistributionSet();
-        final JpaDistributionSet distributionSet = (JpaDistributionSet) (JpaManagementHelper.isDetached(entityManager, requested)
-                ? distributionSetManagement.get(requested.getId())
-                : requested);
+        // distribution sets are not by-id cached, so get returns an instance managed by the current persistence context
+        final JpaDistributionSet distributionSet = JpaManagementHelper.managed(
+                entityManager, JpaDistributionSet.class, requested, id -> (JpaDistributionSet) distributionSetManagement.get(id));
         if (!distributionSet.isValid()) {
             throw new InvalidDistributionSetException("The distribution set is not valid");
         }

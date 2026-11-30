@@ -22,10 +22,22 @@ import org.eclipse.hawkbit.repository.AutoAssignmentManagement;
 import org.eclipse.hawkbit.repository.TargetFilterQueryManagement;
 import org.eclipse.hawkbit.repository.TargetFilterQueryManagement.Update;
 import org.eclipse.hawkbit.repository.TargetFilterQueryManagement.UpdateCreate;
+import org.eclipse.hawkbit.repository.event.remote.AutoAssignmentDeletedEvent;
+import org.eclipse.hawkbit.repository.event.remote.entity.AutoAssignmentCreatedEvent;
+import org.eclipse.hawkbit.repository.event.remote.entity.AutoAssignmentUpdatedEvent;
+import org.eclipse.hawkbit.repository.event.remote.entity.DistributionSetCreatedEvent;
+import org.eclipse.hawkbit.repository.event.remote.entity.DistributionSetUpdatedEvent;
+import org.eclipse.hawkbit.repository.event.remote.entity.SoftwareModuleCreatedEvent;
+import org.eclipse.hawkbit.repository.event.remote.entity.SoftwareModuleUpdatedEvent;
+import org.eclipse.hawkbit.repository.event.remote.entity.TargetFilterQueryCreatedEvent;
+import org.eclipse.hawkbit.repository.event.remote.entity.TargetFilterQueryUpdatedEvent;
 import org.eclipse.hawkbit.repository.exception.RSQLParameterUnsupportedFieldException;
+import org.eclipse.hawkbit.repository.jpa.model.JpaTargetFilterQuery;
 import org.eclipse.hawkbit.repository.model.AutoAssignment;
 import org.eclipse.hawkbit.repository.model.DistributionSet;
 import org.eclipse.hawkbit.repository.model.TargetFilterQuery;
+import org.eclipse.hawkbit.repository.test.matcher.Expect;
+import org.eclipse.hawkbit.repository.test.matcher.ExpectEvents;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.PageRequest;
 
@@ -73,6 +85,30 @@ class TargetFilterQueryManagementTest extends AbstractRepositoryManagementTest<T
         assertFalse(
                 targetFilterQueryManagement.find(targetFilterQuery.getId()).isPresent(),
                 "Returns null as the target filter is deleted");
+    }
+
+    /**
+     * Bulk deletion of target filter queries deletes the linked auto assignments too. Filter queries without a linked
+     * auto assignment are deleted in the same call.
+     */
+    @Test
+    void deleteTargetFilterQueriesWithLinkedAutoAssignments() {
+        final String query1 = "name==bulk_delete_target_001";
+        final String query2 = "name==bulk_delete_target_002";
+        final TargetFilterQuery filter1 = targetFilterQueryManagement.create(
+                UpdateCreate.builder().name("bulk_delete_filter_1").query(query1).build());
+        final TargetFilterQuery filter2 = targetFilterQueryManagement.create(
+                UpdateCreate.builder().name("bulk_delete_filter_2").query(query2).build());
+        final TargetFilterQuery filterNotLinked = targetFilterQueryManagement.create(
+                UpdateCreate.builder().name("bulk_delete_filter_3").query("name==bulk_delete_target_003").build());
+        final AutoAssignment autoAssignment1 = createRunningAutoAssignment("bulk_delete_filter_1", query1);
+        final AutoAssignment autoAssignment2 = createRunningAutoAssignment("bulk_delete_filter_2", query2);
+
+        targetFilterQueryManagement.delete(List.of(filter1.getId(), filter2.getId(), filterNotLinked.getId()));
+
+        assertThat(targetFilterQueryManagement.find(List.of(filter1.getId(), filter2.getId(), filterNotLinked.getId()))).isEmpty();
+        assertThat(autoAssignmentManagement.find(autoAssignment1.getId())).isNotPresent();
+        assertThat(autoAssignmentManagement.find(autoAssignment2.getId())).isNotPresent();
     }
 
     /**
@@ -141,6 +177,60 @@ class TargetFilterQueryManagementTest extends AbstractRepositoryManagementTest<T
 
         final AutoAssignment unchanged = autoAssignmentManagement.get(autoAssignment.getId());
         assertThat(unchanged.getStatus()).isEqualTo(RUNNING);
+    }
+
+    /**
+     * Replacing / removing the linked auto assignment must not modify the target filter query (the link is read-only): no
+     * version increment and no update event.
+     */
+    @Test
+    @ExpectEvents({
+            @Expect(type = TargetFilterQueryCreatedEvent.class, count = 1),
+            @Expect(type = TargetFilterQueryUpdatedEvent.class, count = 0),
+            @Expect(type = AutoAssignmentCreatedEvent.class, count = 2),
+            @Expect(type = AutoAssignmentUpdatedEvent.class, count = 1),
+            @Expect(type = AutoAssignmentDeletedEvent.class, count = 2),
+            @Expect(type = DistributionSetCreatedEvent.class, count = 2),
+            @Expect(type = DistributionSetUpdatedEvent.class, count = 2),
+            @Expect(type = SoftwareModuleCreatedEvent.class, count = 6),
+            @Expect(type = SoftwareModuleUpdatedEvent.class, count = 6) })
+    void replacingAndRemovingLinkedAutoAssignmentDoesNotModifyTargetFilterQuery() {
+        final String name = "unlink_filter";
+        final String query = "name==unlink_target";
+        final long filterId = targetFilterQueryManagement.create(UpdateCreate.builder().name(name).query(query).build()).getId();
+        final int revision = targetFilterQueryManagement.get(filterId).getOptLockRevision();
+        final AutoAssignment autoAssignment = createRunningAutoAssignment(name, query);
+
+        final AutoAssignment replaced = targetFilterQueryManagement.createLinkedAutoAssignment(filterId, AutoAssignmentManagement.Create
+                .builder().name(name).targetFilterQuery(query).distributionSet(testdataFactory.createDistributionSet()).build());
+        assertThat(replaced.getId()).isNotEqualTo(autoAssignment.getId());
+        assertThat(targetFilterQueryManagement.findLinkedAutoAssignment(filterId)).map(AutoAssignment::getId).contains(replaced.getId());
+
+        targetFilterQueryManagement.deleteLinkedAutoAssignment(filterId);
+        assertThat(targetFilterQueryManagement.findLinkedAutoAssignment(filterId)).isEmpty();
+
+        assertThat(targetFilterQueryManagement.get(filterId).getOptLockRevision()).isEqualTo(revision);
+    }
+
+    /**
+     * The target filter query stays managed when its linked auto assignment is removed - a caller (in the same transaction)
+     * may keep using and modifying it.
+     */
+    @Test
+    void targetFilterQueryStaysManagedWhenLinkedAutoAssignmentIsRemoved() {
+        final String name = "managed_filter";
+        final String query = "name==managed_target";
+        final long filterId = targetFilterQueryManagement.create(UpdateCreate.builder().name(name).query(query).build()).getId();
+        createRunningAutoAssignment(name, query);
+
+        runInTransaction(() -> {
+            final JpaTargetFilterQuery filter = (JpaTargetFilterQuery) targetFilterQueryManagement.get(filterId);
+            targetFilterQueryManagement.deleteLinkedAutoAssignment(filterId);
+            filter.setName("managed_filter_renamed"); // written on commit only if still managed
+        });
+
+        assertThat(targetFilterQueryManagement.get(filterId).getName()).isEqualTo("managed_filter_renamed");
+        assertThat(autoAssignmentManagement.findByName(name)).isEmpty();
     }
 
     private AutoAssignment createRunningAutoAssignment(final String name, final String query) {

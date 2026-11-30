@@ -68,7 +68,7 @@ public abstract class AbstractJpaTenantAwareBaseEntity extends AbstractJpaBaseEn
 
     @Override
     public String toString() {
-        // not initialized lazy proxy - tenant and optLockRevision are not available (could throw LazyInitializationException out of session)
+        // not initialized (enhanced) proxy - only the id is available, see AbstractJpaBaseEntity#toString
         return Hibernate.isInitialized(this)
                 ? getClass().getSimpleName() + " [tenant=" + getTenant() + ", id=" + getId() + " / optLockRevision=" + getOptLockRevision() + "]"
                 : super.toString();

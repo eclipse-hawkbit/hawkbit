@@ -26,6 +26,7 @@ import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 import org.eclipse.hawkbit.auth.SpPermission;
 import org.eclipse.hawkbit.auth.SpringEvalExpressions;
+import org.eclipse.hawkbit.repository.exception.EntityNotFoundException;
 import org.eclipse.hawkbit.repository.exception.TargetTypeKeyOrNameRequiredException;
 import org.eclipse.hawkbit.repository.model.DistributionSetType;
 import org.eclipse.hawkbit.repository.model.NamedEntity;
@@ -52,6 +53,18 @@ public interface TargetTypeManagement<T extends TargetType>
      */
     @PreAuthorize(HAS_READ_REPOSITORY)
     Optional<TargetType> findByKey(@NotEmpty String key);
+
+    /**
+     * Gets the {@link TargetType} with its {@link TargetType#getDistributionSetTypes()} loaded. By default, a type is loaded
+     * without its compatible distribution set types, so use this when they are needed and the type is used out of a
+     * transaction / persistence context.
+     *
+     * @param id of the type
+     * @return the type with its compatible distribution set types loaded
+     * @throws EntityNotFoundException if the type doesn't exist
+     */
+    @PreAuthorize(HAS_READ_REPOSITORY)
+    T getWithDistributionSetTypes(long id);
 
     /**
      * @param id Target type ID

@@ -55,11 +55,6 @@ import org.junit.jupiter.api.Test;
 class SoftwareModuleManagementTest
         extends AbstractRepositoryManagementWithMetadataTest<SoftwareModule, Create, Update, MetadataValue, MetadataValueCreate> {
 
-    @Override
-    protected void createMetadata(final Long id, final String key, final MetadataValue value) {
-        softwareModuleManagement.createMetadata(id, key, value);
-    }
-
     @SuppressWarnings("unchecked")
     @Override
     protected <O> O forType(final Class<O> type) {

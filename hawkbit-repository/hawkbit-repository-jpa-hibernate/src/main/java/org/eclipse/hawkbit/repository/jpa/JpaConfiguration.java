@@ -94,8 +94,12 @@ public class JpaConfiguration extends JpaBaseConfiguration {
             }
 
             // Spring sets 'hibernate.dialect' derived from 'spring.jpa.database' (always set by hawkBit, e.g. for the Flyway
-            // script suffix). Hibernate detects the dialect from the JDBC metadata and logs a deprecation warning (HHH90000025)
-            // for an explicitly set dialect. So, keep it only if explicitly configured via 'spring.jpa.database-platform'.
+            // script suffix). Hibernate detects the dialect from the JDBC metadata (e.g. MariaDBDialect for MariaDB, while
+            // spring.jpa.database is MYSQL) and logs a deprecation warning (HHH90000025) for any explicitly set built-in
+            // dialect. So, the derived dialect is dropped, unless:
+            // * the dialect is explicitly configured via 'spring.jpa.database-platform' (an explicit 'hibernate.dialect'
+            //   property overrides the vendor adapter properties anyway)
+            // * JDBC metadata access on boot is disabled - then Hibernate can't detect the dialect and would fail to start
             @Override
             public Map<String, Object> getJpaPropertyMap(final PersistenceUnitInfo persistenceUnitInfo) {
                 return withoutDerivedDialect(super.getJpaPropertyMap(persistenceUnitInfo));
@@ -107,7 +111,7 @@ public class JpaConfiguration extends JpaBaseConfiguration {
             }
 
             private Map<String, Object> withoutDerivedDialect(final Map<String, Object> jpaPropertyMap) {
-                if (getDatabasePlatform() != null) {
+                if (getDatabasePlatform() != null || !isJdbcMetadataAccessAllowed()) {
                     return jpaPropertyMap;
                 }
                 final Map<String, Object> withoutDialect = new HashMap<>(jpaPropertyMap);
@@ -115,6 +119,18 @@ public class JpaConfiguration extends JpaBaseConfiguration {
                 return withoutDialect;
             }
         };
+    }
+
+    // same forms as accepted by Hibernate: true / false or a JdbcMetadataOnBoot name (allow, disallow, require), default allow
+    private boolean isJdbcMetadataAccessAllowed() {
+        final Object value = hibernateProperties.containsKey(JdbcSettings.ALLOW_METADATA_ON_BOOT)
+                ? hibernateProperties.get(JdbcSettings.ALLOW_METADATA_ON_BOOT)
+                : getProperties().getProperties().get(JdbcSettings.ALLOW_METADATA_ON_BOOT);
+        if (value == null) {
+            return true;
+        }
+        final String access = value.toString().trim();
+        return !"false".equalsIgnoreCase(access) && !"disallow".equalsIgnoreCase(access);
     }
 
     /**

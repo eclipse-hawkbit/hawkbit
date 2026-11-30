@@ -70,6 +70,7 @@ public class JpaSoftwareModule
     @NotNull
     private JpaSoftwareModuleType type;
 
+    @ToString.Exclude // printed by the @ToString.Include method below - only if loaded
     @OneToMany(fetch = FetchType.LAZY, mappedBy = "softwareModule",
             cascade = { CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REMOVE },
             targetEntity = JpaArtifact.class, orphanRemoval = true)
@@ -83,6 +84,7 @@ public class JpaSoftwareModule
     private boolean encrypted;
 
     // no cascade option on an ElementCollection, the target objects are always persisted, merged, removed with their parent.
+    @ToString.Exclude // printed by the @ToString.Include method below - only if loaded
     @ElementCollection
     @CollectionTable(
             name = "sp_sm_metadata",
@@ -184,5 +186,16 @@ public class JpaSoftwareModule
         private String value;
         @Column(name = "target_visible")
         private boolean targetVisible;
+    }
+
+    // lazy attributes in toString - printed only if loaded
+    @ToString.Include(name = "artifacts")
+    private Object artifactsToString() {
+        return LazyToString.ifLoaded(this, "artifacts", () -> artifacts);
+    }
+
+    @ToString.Include(name = "metadata")
+    private Object metadataToString() {
+        return LazyToString.ifLoaded(this, "metadata", () -> metadata);
     }
 }

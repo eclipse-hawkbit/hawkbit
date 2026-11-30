@@ -160,7 +160,10 @@ CI (`.github/workflows/reusable_workflow_verify.yaml`) runs `license:check`, the
 ## Definition of done
 
 - Tests added/updated and passing: `mvn -pl <module> -am verify`
-- Formatted: `mvn validate -PideaFormat` passes. License headers present: `mvn license:check -PcheckLicense`
+- Formatted: `mvn validate -PideaFormat` passes. Run it after every change set, before reporting done, also when only
+  `*.md` files changed (CI `style_check.yaml` checks all file types). The formatter only wraps, it doesn't join lines:
+  wrap Markdown paragraphs at 120 yourself and after `--format` re-flow any orphan words it left on their own line.
+- License headers present: `mvn license:check -PcheckLicense`
 - A schema change has scripts for all three DBs, and an entity change is applied in both vendor modules
 - Docs in sync (below)
 

@@ -9,9 +9,11 @@
  */
 package org.eclipse.hawkbit.repository.jpa.management;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import jakarta.persistence.EntityManager;
@@ -106,8 +108,15 @@ class JpaTargetFilterQueryManagement
     @Override
     @Transactional
     public void delete(final Collection<Long> ids) {
-        ids.forEach(id -> findLinkedAutoAssignment0(id)
-                .ifPresent(autoAssignment -> deleteLinkedAutoAssignment(id, autoAssignment.getId())));
+        final List<Long> linkedTargetFilterQueryIds = new ArrayList<>();
+        final List<Long> linkedAutoAssignmentIds = new ArrayList<>();
+        ids.forEach(id -> findLinkedAutoAssignment0(id).ifPresent(autoAssignment -> {
+            linkedTargetFilterQueryIds.add(id);
+            linkedAutoAssignmentIds.add(autoAssignment.getId());
+        }));
+        if (!linkedAutoAssignmentIds.isEmpty()) {
+            deleteLinkedAutoAssignments(linkedTargetFilterQueryIds, linkedAutoAssignmentIds);
+        }
         super.delete(ids);
     }
 
@@ -187,19 +196,36 @@ class JpaTargetFilterQueryManagement
         });
     }
 
-    /**
-     * Deletes the auto assignment linked to a target filter query.
-     *
-     * <p>The auto assignment is an independent entity linked to the filter only by matching name and query (read-only
-     * mapping of the target filter query). A still-managed target filter query would keep a reference to the removed
-     * auto assignment, which Hibernate rejects on flush, and the read-only reference must not be modified. So, the
-     * (not modified) target filter query is detached before the removal and the removal is flushed - a later read of the
-     * target filter query in the same transaction loads it without the removed auto assignment.
-     */
     private void deleteLinkedAutoAssignment(final long targetFilterQueryId, final long autoAssignmentId) {
-        // served from the persistence context - the target filter query is already loaded by the callers
-        Optional.ofNullable(entityManager.find(JpaTargetFilterQuery.class, targetFilterQueryId)).ifPresent(entityManager::detach);
-        autoAssignmentManagement.delete(autoAssignmentId);
+        deleteLinkedAutoAssignments(List.of(targetFilterQueryId), List.of(autoAssignmentId));
+    }
+
+    /**
+     * Deletes the auto assignments linked to target filter queries.
+     *
+     * <p>An auto assignment is an independent entity linked to the filter only by matching name and query (read-only
+     * mapping of the target filter query). A managed target filter query keeps a reference to its auto assignment, which
+     * Hibernate rejects on flush once the auto assignment is removed. The reference must not be modified: clearing it
+     * makes the target filter query dirty (version increment and update event, with both EclipseLink and Hibernate).
+     * Detaching would leave callers with a detached target filter query. So, the target filter queries are refreshed after
+     * the removal - they stay managed and their reference is re-resolved without the removed auto assignment:
+     * <ul>
+     *     <li>the persistence context is flushed first - refresh discards not yet written changes of the target filter
+     *     queries otherwise</li>
+     *     <li>the removal is flushed - so a following create of an auto assignment with the same name (replace) isn't
+     *     inserted before the delete (unique name)</li>
+     * </ul>
+     * Both flushes are done once for all passed ids.
+     */
+    private void deleteLinkedAutoAssignments(final Collection<Long> targetFilterQueryIds, final Collection<Long> autoAssignmentIds) {
+        entityManager.flush();
+        // served from the persistence context - the target filter queries are already loaded by the callers
+        final List<JpaTargetFilterQuery> targetFilterQueries = targetFilterQueryIds.stream()
+                .map(id -> entityManager.find(JpaTargetFilterQuery.class, id))
+                .filter(Objects::nonNull)
+                .toList();
+        autoAssignmentManagement.delete(autoAssignmentIds);
+        targetFilterQueries.forEach(entityManager::refresh);
         entityManager.flush();
     }
 }

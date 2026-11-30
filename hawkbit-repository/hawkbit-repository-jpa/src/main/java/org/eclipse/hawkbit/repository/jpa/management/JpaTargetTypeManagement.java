@@ -26,6 +26,7 @@ import org.eclipse.hawkbit.repository.exception.TargetTypeInUseException;
 import org.eclipse.hawkbit.repository.jpa.configuration.Constants;
 import org.eclipse.hawkbit.repository.jpa.model.JpaDistributionSetType;
 import org.eclipse.hawkbit.repository.jpa.model.JpaTargetType;
+import org.eclipse.hawkbit.repository.jpa.model.JpaTargetType_;
 import org.eclipse.hawkbit.repository.jpa.repository.DistributionSetTypeRepository;
 import org.eclipse.hawkbit.repository.jpa.repository.TargetRepository;
 import org.eclipse.hawkbit.repository.jpa.repository.TargetTypeRepository;
@@ -89,6 +90,14 @@ public class JpaTargetTypeManagement
     @Cacheable(value = CACHE_TARGET_TYPE_NAME, key = "#key")
     public Optional<TargetType> findByKey(final String key) {
         return jpaRepository.findOne(TargetTypeSpecification.hasKey(key)).map(TargetType.class::cast);
+    }
+
+    @Override
+    public JpaTargetType getWithDistributionSetTypes(final long id) {
+        // the dedicated fetch plan loads the distribution set types in the same query (bypassing the by-id cache which types are
+        // without them), so the result could be used detached (Hibernate doesn't load lazy relations out of session)
+        return jpaRepository.findOne(jpaRepository.byIdSpec(id), JpaTargetType_.GRAPH_TARGET_TYPE_DISTRIBUTION_SET_TYPES)
+                .orElseThrow(() -> new EntityNotFoundException(TargetType.class, id));
     }
 
     // The update / delete remote events are delivered on all nodes, but they evict (as CacheEvictEvent) the by-id cache only.

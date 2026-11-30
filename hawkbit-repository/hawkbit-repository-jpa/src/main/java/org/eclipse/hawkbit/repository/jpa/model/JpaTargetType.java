@@ -17,6 +17,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
+import jakarta.persistence.NamedAttributeNode;
+import jakarta.persistence.NamedEntityGraph;
 import jakarta.persistence.Table;
 
 import lombok.NoArgsConstructor;
@@ -36,6 +38,9 @@ import org.eclipse.hawkbit.repository.model.TargetType;
 @ToString(callSuper = true)
 @Entity
 @Table(name = "sp_target_type")
+// the compatible distribution set types - lazy by default (and so not loaded in the by-id cache), this fetch plan loads them
+// in the same query when they are needed out of a persistence context
+@NamedEntityGraph(name = "TargetType.distributionSetTypes", attributeNodes = @NamedAttributeNode("distributionSetTypes"))
 @SuppressWarnings("java:S2160") // the super class equals/hashcode shall be used
 public class JpaTargetType extends AbstractJpaTypeEntity implements TargetType, EventAwareEntity {
 
@@ -45,6 +50,7 @@ public class JpaTargetType extends AbstractJpaTypeEntity implements TargetType, 
             joinColumns = { @JoinColumn(name = "target_type", nullable = false) },
             inverseJoinColumns = { @JoinColumn(name = "distribution_set_type", nullable = false) }
     )
+    @ToString.Exclude // printed by the @ToString.Include method below - only if loaded
     private Set<DistributionSetType> distributionSetTypes = new HashSet<>();
 
     public JpaTargetType(final String key, final String name, final String description, final String colour) {
@@ -93,5 +99,11 @@ public class JpaTargetType extends AbstractJpaTypeEntity implements TargetType, 
     @Override
     public void fireDeleteEvent() {
         EventPublisherHolder.getInstance().getEventPublisher().publishEvent(new TargetTypeDeletedEvent(getTenant(), getId(), getClass()));
+    }
+
+    // lazy attribute in toString - printed only if loaded
+    @ToString.Include(name = "distributionSetTypes")
+    private Object distributionSetTypesToString() {
+        return LazyToString.ifLoaded(this, "distributionSetTypes", () -> distributionSetTypes);
     }
 }

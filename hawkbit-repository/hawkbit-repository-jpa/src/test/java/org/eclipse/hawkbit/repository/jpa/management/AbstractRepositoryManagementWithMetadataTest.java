@@ -57,9 +57,6 @@ public abstract class AbstractRepositoryManagementWithMetadataTest<T extends Bas
         metadataSupport = (MetadataSupport<MV>) repositoryManagement;
     }
 
-    // the single value create isn't part of MetadataSupport, it is declared by each management with the concrete value type
-    protected abstract void createMetadata(final Long id, final String key, final MV value);
-
     @Test
     void createMetadata() {
         final String key = forType(String.class);
@@ -74,7 +71,7 @@ public abstract class AbstractRepositoryManagementWithMetadataTest<T extends Bas
 
         // create an entity meta data entry
         waitNextMillis(); // wait that last modified at is different so the opt lock revision is increased
-        createMetadata(instance.getId(), key, createValue);
+        metadataSupport.createMetadata(instance.getId(), key, createValue);
 
         final T createResult = repositoryManagement.get(instance.getId());
         assertThat(createResult.getOptLockRevision()).isEqualTo(2);
@@ -85,7 +82,7 @@ public abstract class AbstractRepositoryManagementWithMetadataTest<T extends Bas
 
         // update the entity metadata
         waitNextMillis(); // wait that last modified at is different so the opt lock revision is increased
-        createMetadata(instance.getId(), key, updateValue);
+        metadataSupport.createMetadata(instance.getId(), key, updateValue);
         reloaded = repositoryManagement.get(instance.getId());
         assertThat(reloaded.getOptLockRevision()).isEqualTo(3);
         assertThat(reloaded.getLastModifiedAt()).isPositive();
@@ -98,12 +95,12 @@ public abstract class AbstractRepositoryManagementWithMetadataTest<T extends Bas
     void getMetadata() {
         final T instance = instance();
         for (int i = 0; i < maxMetaDataEntries; i++) {
-            createMetadata(instance.getId(), "key" + i, getCreateValue());
+            metadataSupport.createMetadata(instance.getId(), "key" + i, getCreateValue());
         }
 
         final T instance2 = instance();
         for (int i = 0; i < maxMetaDataEntries - 1; i++) {
-            createMetadata(instance2.getId(), "key" + i, getCreateValue());
+            metadataSupport.createMetadata(instance2.getId(), "key" + i, getCreateValue());
         }
 
         assertThat(metadataSupport.getMetadata(instance.getId())).hasSize(maxMetaDataEntries);
@@ -114,7 +111,7 @@ public abstract class AbstractRepositoryManagementWithMetadataTest<T extends Bas
     void deleteMetadata() {
         final T instance = instance();
         for (int i = 0; i < maxMetaDataEntries; i++) {
-            createMetadata(instance.getId(), "key" + i, getCreateValue());
+            metadataSupport.createMetadata(instance.getId(), "key" + i, getCreateValue());
         }
         assertThat(metadataSupport.getMetadata(instance.getId())).hasSize(maxMetaDataEntries);
 
@@ -129,12 +126,12 @@ public abstract class AbstractRepositoryManagementWithMetadataTest<T extends Bas
         // add metadata one by one
         final Long id1 = instance().getId();
         for (int i = 0; i < maxMetaDataEntries; ++i) {
-            createMetadata(id1, "k" + i, getCreateValue());
+            metadataSupport.createMetadata(id1, "k" + i, getCreateValue());
         }
         // verify quota exceeded exception
         final MV exceedValue = getCreateValue();
         assertThatExceptionOfType(AssignmentQuotaExceededException.class)
-                .isThrownBy(() -> createMetadata(id1, "k" + maxMetaDataEntries, exceedValue));
+                .isThrownBy(() -> metadataSupport.createMetadata(id1, "k" + maxMetaDataEntries, exceedValue));
 
         // add multiple meta data entries at once
         final T instance2 = instance();
@@ -150,7 +147,7 @@ public abstract class AbstractRepositoryManagementWithMetadataTest<T extends Bas
         final int firstHalf = Math.round((maxMetaDataEntries) / 2.f);
         final Long id3 = instance().getId();
         for (int i = 0; i < firstHalf; ++i) {
-            createMetadata(id3, "k" + i, getCreateValue());
+            metadataSupport.createMetadata(id3, "k" + i, getCreateValue());
         }
         // add too many data entries
         final int secondHalf = maxMetaDataEntries - firstHalf;

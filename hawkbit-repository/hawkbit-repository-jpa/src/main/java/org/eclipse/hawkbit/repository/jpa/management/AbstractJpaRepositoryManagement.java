@@ -380,12 +380,8 @@ abstract class AbstractJpaRepositoryManagement<T extends AbstractJpaBaseEntity, 
      * Detached entities (see {@link JpaManagementHelper#isDetached}) and non JPA instances are re-read by id. The re-read
      * bypasses the by-id cache since the cached instances are detached too.
      */
-    @SuppressWarnings("unchecked")
     protected T managed(final Identifiable<Long> entity) {
-        if (jpaRepository.getDomainClass().isInstance(entity) && !JpaManagementHelper.isDetached(entityManager, entity)) {
-            return (T) entity;
-        }
-        return jpaRepository.getById(entity.getId());
+        return JpaManagementHelper.managed(entityManager, jpaRepository.getDomainClass(), entity, jpaRepository::getById);
     }
 
     protected T jpaEntity(final Object create) {

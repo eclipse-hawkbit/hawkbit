@@ -150,13 +150,6 @@ public class JpaSoftwareModuleManagement extends
         }).toList();
     }
 
-    @Override
-    @Transactional
-    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
-    public void createMetadata(final Long id, final String key, final MetadataValue value) {
-        createMetadataValue(id, key, value);
-    }
-
     // called only with 'system code' access, so no need to check access control
     @Override
     public Map<Long, Map<String, String>> findMetaDataBySoftwareModuleIdsAndTargetVisible(final Collection<Long> ids) {

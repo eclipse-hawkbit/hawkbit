@@ -74,7 +74,8 @@ public class JpaAutoConfirmationStatus extends AbstractJpaTenantAwareBaseEntity 
 
     @Override
     public String toString() {
-        return "AutoConfirmationStatus [id=" + getId() + ", target=" + target.getControllerId() +
+        return "AutoConfirmationStatus [id=" + getId() +
+                ", target=" + LazyToString.ifLoaded(this, "target", () -> target.getControllerId()) +
                 ", initiator=" + initiator + ", bosch_user=" + getCreatedBy() + ", activatedAt=" + getCreatedAt() +
                 ", remark=" + remark + "]";
     }

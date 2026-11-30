@@ -11,11 +11,13 @@ package org.eclipse.hawkbit.repository.jpa;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.function.LongFunction;
 
 import jakarta.persistence.EntityManager;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.eclipse.hawkbit.repository.Identifiable;
 import org.eclipse.hawkbit.repository.jpa.model.AbstractJpaBaseEntity;
 import org.eclipse.hawkbit.repository.jpa.repository.NoCountSliceRepository;
 import org.springframework.data.domain.Page;
@@ -45,6 +47,27 @@ public final class JpaManagementHelper {
      */
     public static boolean isDetached(final EntityManager entityManager, final Object entity) {
         return Jpa.JPA_VENDOR == Jpa.JpaVendor.HIBERNATE && !entityManager.contains(entity);
+    }
+
+    /**
+     * Returns a JPA entity, which lazy relations could be navigated in the current transaction, for the passed entity.
+     * Non JPA instances (not of the <code>jpaClass</code>) and detached entities (see {@link #isDetached}) are re-read
+     * by id. The type is checked first, so {@link EntityManager#contains} is never called with a non-entity (Hibernate
+     * throws <code>IllegalArgumentException</code> then).
+     *
+     * @param entityManager the current entity manager
+     * @param jpaClass the JPA entity class
+     * @param entity the passed entity
+     * @param reload re-reads the entity by id in the current persistence context (shall not return a cached detached
+     *         instance)
+     * @return the passed entity if usable as is, the re-read one otherwise
+     */
+    public static <T> T managed(
+            final EntityManager entityManager, final Class<T> jpaClass, final Identifiable<Long> entity, final LongFunction<T> reload) {
+        if (jpaClass.isInstance(entity) && !isDetached(entityManager, entity)) {
+            return jpaClass.cast(entity);
+        }
+        return reload.apply(entity.getId());
     }
 
     public static <T, J extends T> Page<T> findAllWithCountBySpec(
