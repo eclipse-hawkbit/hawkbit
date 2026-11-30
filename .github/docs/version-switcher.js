@@ -24,6 +24,18 @@
         window.$docsify.search.namespace = 'hawkbit-docs' + location.pathname.replace(/[^/]*$/, '');
     }
 
+    // Tags up to 1.2.1 open the REST doc via window.open('../rest-api/...'). It resolves against the page URL, so from a
+    // version dir (e.g. /1.2.0/) it opens the spec of / (the latest release). Map it to the version-relative path. Done
+    // at runtime, as the tagged docs can't be changed. Remove when no such tag is published anymore.
+    var origOpen = window.open;
+    window.open = function (url) {
+        var args = Array.prototype.slice.call(arguments);
+        if (typeof url === 'string' && url.indexOf('../rest-api/') === 0) {
+            args[0] = url.substring(3);
+        }
+        return origOpen.apply(window, args);
+    };
+
     function currentPath(versions) {
         var pathname = location.pathname;
         var best = '/';
