@@ -109,6 +109,11 @@ docker run -d -p 8080:8080 hawkbit/hawkbit-update-server
 The monolith update server will start on port 8080 with default configuration and H2 database. The default user
 `admin:admin` is configured.
 
+The OpenAPI specification is available in JSON and YAML formats:
+
+- OpenAPI JSON: [http://localhost:8080/v3/api-docs](http://localhost:8080/v3/api-docs)
+- OpenAPI YAML: [http://localhost:8080/v3/api-docs.yaml](http://localhost:8080/v3/api-docs.yaml)
+
 The Swagger UI is available
 at: [http://localhost:8080/swagger-ui/index.html](http://localhost:8080/swagger-ui/index.html)
 
