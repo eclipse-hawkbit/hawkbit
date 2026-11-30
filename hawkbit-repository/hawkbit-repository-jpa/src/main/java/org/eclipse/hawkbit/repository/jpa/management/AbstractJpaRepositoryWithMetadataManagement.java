@@ -14,12 +14,17 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.ParameterizedType;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import jakarta.persistence.EntityManager;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.ConstraintViolationException;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 
 import org.eclipse.hawkbit.ql.QueryField;
 import org.eclipse.hawkbit.repository.CreateRequest;
@@ -38,6 +43,9 @@ import org.springframework.transaction.annotation.Transactional;
 @SuppressWarnings("java:S119") // java:S119 - better self explainable
 abstract class AbstractJpaRepositoryWithMetadataManagement<T extends AbstractJpaBaseEntity & WithMetadata<MV, MVI>, C extends CreateRequest, U extends Identifiable<Long>, R extends BaseEntityRepository<T>, A extends Enum<A> & QueryField, MV, MVI extends MV>
         extends AbstractJpaRepositoryManagement<T, C, U, R, A> implements MetadataSupport<MV> {
+
+    // the factory is intentionally not closed - its validators couldn't be used after closing
+    private static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
 
     private final Supplier<MVI> metadataValueCreator;
     private final boolean useCopy;
@@ -72,10 +80,16 @@ abstract class AbstractJpaRepositoryWithMetadataManagement<T extends AbstractJpa
         }
     }
 
-    // Implementation of the single value createMetadata. The public method is declared in the subclasses with the concrete value type,
-    // as the management interfaces do: a generic public one would inherit the interface @Valid with erasure Object (a potential container
-    // for Hibernate Validator) and wouldn't get the interface @PreAuthorize. Must be called in a transaction.
-    protected void createMetadataValue(final Long id, final String key, final MV value) {
+    @Override
+    @Transactional
+    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
+    public void createMetadata(final Long id, final String key, final MV value) {
+        // the value parameter isn't @Valid (see MetadataSupport), so its constraints are validated explicitly, as the method validation would
+        final Set<ConstraintViolation<MV>> violations = VALIDATOR.validate(value);
+        if (!violations.isEmpty()) {
+            throw new ConstraintViolationException(violations);
+        }
+
         final T jpaEntity = getValid(id);
         final Map<String, MVI> metadataValueMap = jpaEntity.getMetadata();
         final MVI existingValue = metadataValueMap.get(key);

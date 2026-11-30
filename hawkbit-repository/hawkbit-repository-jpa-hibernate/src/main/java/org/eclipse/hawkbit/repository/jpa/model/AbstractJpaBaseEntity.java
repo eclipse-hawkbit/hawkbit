@@ -168,7 +168,11 @@ public abstract class AbstractJpaBaseEntity implements BaseEntity {
 
     @Override
     public String toString() {
-        // not initialized lazy proxy - the optLockRevision is not available (could throw LazyInitializationException out of session)
+        // The entities are bytecode enhanced and have no subclass entities, so Hibernate represents not initialized references
+        // as enhanced proxies - instances of the entity class itself with only the id set (not HibernateProxy). For them
+        // toString runs on the not initialized instance and reading any non-id state would load it (or throw
+        // LazyInitializationException out of session), so the check is needed. A HibernateProxy (would be used only for
+        // entity hierarchies) initializes the target before delegating any non-id method, toString included.
         return getClass().getSimpleName() + " [id=" + getId() +
                 (Hibernate.isInitialized(this) ? " / optLockRevision=" + getOptLockRevision() : " / not initialized") + "]";
     }

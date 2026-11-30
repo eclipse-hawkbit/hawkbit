@@ -83,11 +83,6 @@ class DistributionSetManagementTest extends AbstractRepositoryManagementWithMeta
     @Autowired
     private RepositoryProperties repositoryProperties;
 
-    @Override
-    protected void createMetadata(final Long id, final String key, final String value) {
-        distributionSetManagement.createMetadata(id, key, value);
-    }
-
     /**
      * Verifies that management get access react as specified on calls for non existing entities by means of Optional not present.
      */
@@ -103,6 +98,23 @@ class DistributionSetManagementTest extends AbstractRepositoryManagementWithMeta
         assertThatExceptionOfType(EntityNotFoundException.class)
                 .isThrownBy(() -> distributionSetManagement.findByNameAndVersion(NOT_EXIST_ID, NOT_EXIST_ID));
         assertThat(distributionSetManagement.getMetadata(set.getId()).get(NOT_EXIST_ID)).isNull();
+    }
+
+    /**
+     * Verifies that toString of a detached distribution set doesn't load (or fail on) its not loaded lazy relations and prints
+     * the loaded ones.
+     */
+    @Test
+    void toStringPrintsLazyRelationsOnlyIfLoaded() {
+        final DistributionSet ds = testdataFactory.createDistributionSet();
+        final String moduleName = ds.getModules().iterator().next().getName();
+
+        final String notLoaded = distributionSetManagement.get(ds.getId()).toString();
+        assertThat(notLoaded).contains("modules=<not loaded>", "tags=<not loaded>", "metadata=<not loaded>")
+                .doesNotContain(moduleName);
+
+        final String loaded = distributionSetManagement.getWithDetails(ds.getId()).toString();
+        assertThat(loaded).doesNotContain("modules=<not loaded>", "tags=<not loaded>").contains(moduleName);
     }
 
     /**

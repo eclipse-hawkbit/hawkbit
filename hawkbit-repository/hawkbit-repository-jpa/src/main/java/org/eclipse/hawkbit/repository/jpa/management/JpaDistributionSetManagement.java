@@ -107,13 +107,6 @@ public class JpaDistributionSetManagement
     private static final String COMPLETE = "complete";
 
     @Override
-    @Transactional
-    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
-    public void createMetadata(final Long id, final String key, final String value) {
-        createMetadataValue(id, key, value);
-    }
-
-    @Override
     @SuppressWarnings("java:S3776") // java:S3776 - just too complex
     public Page<JpaDistributionSet> findByRsql(final String rsql, final Pageable pageable) {
         return findByRsqlAndDeleted(rsql, SoftDeletedMode.EXCLUDE_SOFT_DELETED, pageable);

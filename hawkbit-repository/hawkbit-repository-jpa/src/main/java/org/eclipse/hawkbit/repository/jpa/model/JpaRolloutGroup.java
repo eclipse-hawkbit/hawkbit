@@ -167,11 +167,11 @@ public class JpaRolloutGroup extends AbstractJpaNamedEntity implements RolloutGr
                 "rollout=" + (rollout != null ? rollout.getId() : "") +
                 ", name=" + getName() +
                 ", status=" + status +
-                ", parent=" + parent +
+                ", parent=" + LazyToString.ifLoaded(this, "parent", () -> parent) +
                 ", finishCondition=" + successCondition + ", finishExp=" + successConditionExp +
                 ", errorCondition=" + errorCondition + ", errorExp=" + errorConditionExp +
                 ", isConfirmationRequired()=" + isConfirmationRequired() +
-                ", rolloutTargetGroup=" + rolloutTargetGroup +
+                ", rolloutTargetGroup=" + LazyToString.ifLoaded(this, "rolloutTargetGroup", () -> rolloutTargetGroup) +
                 ", id()=" + getId() +
                 "]";
     }

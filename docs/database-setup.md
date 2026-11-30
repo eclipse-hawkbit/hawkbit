@@ -143,3 +143,9 @@ $ mvn clean install -Djpa.vendor=hibernate
 ```
 
 The database schema and the migration scripts are the same for both vendors.
+
+With Hibernate, the Hibernate dialect is detected from the database on startup (e.g. `MariaDBDialect` for MariaDB,
+though `spring.jpa.database=MYSQL`). To use a specific dialect, set `spring.jpa.database-platform` (e.g.
+`org.hibernate.dialect.MySQLDialect`). If the JDBC metadata access on startup is disabled
+(`spring.jpa.properties.hibernate.boot.allow_jdbc_metadata_access=false`), the dialect is derived from
+`spring.jpa.database`.

@@ -317,7 +317,10 @@ public class JpaControllerManagement extends JpaActionManagement implements Cont
         return findOrRegisterTargetIfItDoesNotExist0(controllerId, address, name, type);
     }
 
+    // "not assigned" is an expected outcome (the caller could fall back to the installed action), so it must not roll back the
+    // transaction - a rollback clears a pre-bound (open in view) entity manager and detaches all entities the caller already loaded
     @Override
+    @Transactional(readOnly = true, noRollbackFor = SoftwareModuleNotAssignedToTargetException.class)
     public Action getActionForDownloadByTargetAndSoftwareModule(final String controllerId, final long moduleId) {
         throwExceptionIfTargetDoesNotExist(controllerId);
         throwExceptionIfSoftwareModuleDoesNotExist(moduleId);

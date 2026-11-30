@@ -100,7 +100,7 @@ public class MgmtTargetTypeResource implements MgmtTargetTypeRestApi {
 
     @Override
     public ResponseEntity<List<MgmtDistributionSetType>> getCompatibleDistributionSets(final Long targetTypeId) {
-        final TargetType foundType = findTargetTypeWithExceptionIfNotFound(targetTypeId);
+        final TargetType foundType = targetTypeManagement.getWithDistributionSetTypes(targetTypeId);
         return ResponseEntity.ok(MgmtDistributionSetTypeMapper.toListResponse(foundType.getDistributionSetTypes()));
     }
 

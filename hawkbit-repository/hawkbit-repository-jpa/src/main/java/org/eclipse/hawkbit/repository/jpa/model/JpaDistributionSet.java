@@ -77,6 +77,7 @@ public class JpaDistributionSet
         extends AbstractJpaNamedVersionedEntity
         implements DistributionSet, WithMetadata<String, String>, EventAwareEntity {
 
+    @ToString.Exclude // printed by the @ToString.Include method below - only if loaded
     @ManyToOne(fetch = FetchType.LAZY, optional = false, targetEntity = JpaDistributionSetType.class)
     @JoinColumn(name = "ds_type", nullable = false, updatable = false)
     @NotNull
@@ -87,6 +88,7 @@ public class JpaDistributionSet
     @Column(name = "ds_type", insertable = false, updatable = false)
     private Long typeId;
 
+    @ToString.Exclude // printed by the @ToString.Include method below - only if loaded
     @ManyToMany(targetEntity = JpaSoftwareModule.class, fetch = FetchType.LAZY)
     @JoinTable(
             name = "sp_ds_sm",
@@ -94,6 +96,7 @@ public class JpaDistributionSet
             inverseJoinColumns = { @JoinColumn(name = "sm_id", nullable = false) })
     private Set<JpaSoftwareModule> modules = new HashSet<>();
 
+    @ToString.Exclude // printed by the @ToString.Include method below - only if loaded
     @ManyToMany(targetEntity = JpaDistributionSetTag.class)
     @JoinTable(
             name = "sp_ds_tag",
@@ -102,6 +105,7 @@ public class JpaDistributionSet
     private Set<JpaDistributionSetTag> tags = new HashSet<>();
 
     // no cascade option on an ElementCollection, the target objects are always persisted, merged, removed with their parent
+    @ToString.Exclude // printed by the @ToString.Include method below - only if loaded
     @Getter
     @ElementCollection
     @CollectionTable(
@@ -266,5 +270,26 @@ public class JpaDistributionSet
         if (!type.containsModuleType(softwareModule.getType())) {
             throw new UnsupportedSoftwareModuleForThisDistributionSetException();
         }
+    }
+
+    // lazy attributes in toString - printed only if loaded
+    @ToString.Include(name = "type")
+    private Object typeToString() {
+        return LazyToString.ifLoaded(this, "type", () -> type);
+    }
+
+    @ToString.Include(name = "modules")
+    private Object modulesToString() {
+        return LazyToString.ifLoaded(this, "modules", () -> modules);
+    }
+
+    @ToString.Include(name = "tags")
+    private Object tagsToString() {
+        return LazyToString.ifLoaded(this, "tags", () -> tags);
+    }
+
+    @ToString.Include(name = "metadata")
+    private Object metadataToString() {
+        return LazyToString.ifLoaded(this, "metadata", () -> metadata);
     }
 }

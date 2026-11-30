@@ -61,17 +61,6 @@ public interface DistributionSetManagement<T extends DistributionSet>
     }
 
     /**
-     * Creates or updates a meta-data value.
-     *
-     * @param id the entity id which meta-data has to be updated
-     * @param key the key of the meta-data entry to be updated
-     * @param value the meta-data value to be updated
-     * @throws EntityNotFoundException in case the meta-data entry does not exist and cannot be updated
-     */
-    @PreAuthorize(HAS_UPDATE_REPOSITORY)
-    void createMetadata(@NotNull Long id, @NotEmpty String key, @NotNull String value);
-
-    /**
      * Find {@link DistributionSet} based on given ID including (lazy loaded) details, e.g. {@link DistributionSet#getModules()}. <br/>
      * For performance reasons it is recommended to use {@link #find(long)} if the details are not required.
      *

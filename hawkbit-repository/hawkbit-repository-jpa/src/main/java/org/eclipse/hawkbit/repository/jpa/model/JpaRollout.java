@@ -195,7 +195,8 @@ public class JpaRollout extends AbstractJpaNamedEntity implements Rollout, Event
 
     @Override
     public String toString() {
-        return "Rollout [ targetFilterQuery=" + targetFilterQuery + ", distributionSet=" + distributionSet + ", status=" + status +
+        return "Rollout [ targetFilterQuery=" + targetFilterQuery +
+                ", distributionSet=" + LazyToString.ifLoaded(this, "distributionSet", () -> distributionSet) + ", status=" + status +
                 ", lastCheck=" + lastCheck + ", getName()=" + getName() + ", getId()=" + getId() + "]";
     }
 

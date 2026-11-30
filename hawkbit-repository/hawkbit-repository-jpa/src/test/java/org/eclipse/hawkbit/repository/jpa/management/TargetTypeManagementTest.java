@@ -11,10 +11,12 @@ package org.eclipse.hawkbit.repository.jpa.management;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.Collections;
 import java.util.Optional;
+import java.util.Set;
 
 import jakarta.validation.ConstraintViolationException;
 
@@ -22,6 +24,7 @@ import org.eclipse.hawkbit.repository.TargetTypeManagement.Create;
 import org.eclipse.hawkbit.repository.TargetTypeManagement.Update;
 import org.eclipse.hawkbit.repository.event.remote.entity.TargetTypeUpdatedEvent;
 import org.eclipse.hawkbit.repository.exception.EntityAlreadyExistsException;
+import org.eclipse.hawkbit.repository.exception.EntityNotFoundException;
 import org.eclipse.hawkbit.repository.jpa.model.JpaTargetType;
 import org.eclipse.hawkbit.repository.model.DistributionSetType;
 import org.eclipse.hawkbit.repository.model.NamedEntity;
@@ -224,5 +227,23 @@ class TargetTypeManagementTest extends AbstractRepositoryManagementTest<TargetTy
         runInTransaction(() -> targetTypeManagement.get(targetType.getId()).getDistributionSetTypes().forEach(dst -> dst.getKey()));
 
         assertThat(queryCount.countSelectsFromTable("sp_software_module_type")).isZero();
+    }
+
+    /**
+     * A target type got with its distribution set types could be used out of a transaction / persistence context - its
+     * distribution set types (lazy by default) are loaded with it.
+     */
+    @Test
+    void getWithDistributionSetTypesLoadsDistributionSetTypes() {
+        final DistributionSetType dsType = defaultDsType();
+        final long typeId = targetTypeManagement.create(
+                Create.builder().name("with-ds-types").key("with-ds-types.key").distributionSetTypes(Set.of(dsType)).build()).getId();
+
+        final TargetType type = targetTypeManagement.getWithDistributionSetTypes(typeId); // out of a transaction
+
+        assertThat(type.getDistributionSetTypes()).hasSize(1)
+                .allSatisfy(loaded -> assertThat(loaded.getKey()).isEqualTo(dsType.getKey()))
+                .extracting(DistributionSetType::getId).containsExactly(dsType.getId());
+        assertThatThrownBy(() -> targetTypeManagement.getWithDistributionSetTypes(-1L)).isInstanceOf(EntityNotFoundException.class);
     }
 }
