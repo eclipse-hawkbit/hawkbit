@@ -2,12 +2,23 @@ name: Publish Docs
 
 # Publishes the versioned docs site hawkbit.eclipse.dev to GitHub Pages (built by .github/docs/build-site.sh):
 # / - latest release, /master/ - master, /<tag>/ (e.g. /1.2.0/) - releases listed in .github/docs-versions.txt.
-# Each run rebuilds and deploys the whole site, since a Pages deployment replaces the entire site.
+# Each run rebuilds and deploys the whole site, since a Pages deployment replaces the entire site (the daily run only
+# if there is a new latest release).
 on:
+  # Publishes a new release at once. Limits (the daily schedule below covers both):
+  # - a release event runs the workflow file of the tagged commit, so it doesn't fire for tags on release branches
+  #   without this file (e.g. 1.2.x tagged on branch 1.2)
+  # - the run's ref is the tag (refs/tags/<tag>), not master. If the github-pages environment allows only master
+  #   (GitHub's default), deploy-pages fails with "Tag ... is not allowed to deploy to github-pages due to environment
+  #   protection rules". Then either request in Otterdog (eclipse-hawkbit/.eclipsefdn) to allow release tags for the
+  #   github-pages environment, or remove this trigger.
   release:
     # "released": a release was published, or a prerelease was changed to a release - never fires for a prerelease
     # ("published" would fire for prereleases, but not when a prerelease is promoted to a release)
     types: [ released ]
+  # Daily, on master (the default branch): picks up a new latest release, also one tagged on a release branch
+  schedule:
+    - cron: '17 3 * * *'
   push:
     branches:
       - master
@@ -16,12 +27,8 @@ on:
       - '.github/docs-versions.txt'
       - '.github/docs/**'
       - '.github/workflows/docs-publish.yaml'
+  # no inputs: / is always the latest release tag, released docs come only from tags (never from a branch)
   workflow_dispatch:
-    inputs:
-      latest_ref:
-        description: 'Ref published as / instead of the latest release (e.g. a release branch with a docs fix)'
-        required: false
-        default: ''
 
 permissions:
   contents: read
@@ -32,9 +39,53 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  # The daily run only picks up a new latest release (master and versions list changes are published on push), so it
+  # skips the build and deploy if the published / is already the latest release. A separate job, as a job with the
+  # github-pages environment creates a deployment even if all its steps are skipped.
+  check:
     # only on original eclipse-hawkbit/hawkbit repo
     if: github.repository == 'eclipse-hawkbit/hawkbit'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      # a manual run only from master (the workflow file of another branch could publish anything) - fails, so that it
+      # isn't reported as a successful (skipped) run
+      - name: Check ref
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master'
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          echo "::error::manual run only from master, not from ${REF}"
+          exit 1
+
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          publish=true
+          if [[ "$EVENT" == schedule ]]; then
+            # any failure (no site yet, release / pages API or network error) leaves latest / published empty, so the
+            # site is published (and the build reports a real error)
+            latest="$(gh release view --json tagName -q .tagName || true)"
+            url="$(gh api "repos/${GH_REPO}/pages" -q .html_url || true)"
+            published="$(curl -fsSL "${url%/}/versions.json" | jq -r '.[] | select(.path == "/") | .label' || true)"
+            echo "latest release: ${latest}, published /: ${published:-<unknown>}"
+            if [[ "$published" == "${latest} (latest)" ]]; then
+              echo "the latest release is already published - skip"
+              publish=false
+            fi
+          fi
+          echo "publish=${publish}" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: check
+    if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -57,7 +108,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          LATEST_REF: ${{ inputs.latest_ref }}
           MASTER_REF: HEAD
         run: .github/docs/build-site.sh site
 

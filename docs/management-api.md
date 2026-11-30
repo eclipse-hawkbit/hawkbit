@@ -66,7 +66,7 @@ A Distribution Set entity may have for example URIs to artifacts, Software Modul
 ## REST Doc
 
 <div style="text-align: right; margin-bottom: 8px;">
-<button onclick="window.open('../rest-api/mgmt.html', '_blank')" 
+<button onclick="window.open('rest-api/mgmt.html', '_blank')" 
         style="padding:8px 16px; border-radius:6px; border:1px solid #007bff; 
                background:#007bff; color:#fff; cursor:pointer;">
   Open in new window
