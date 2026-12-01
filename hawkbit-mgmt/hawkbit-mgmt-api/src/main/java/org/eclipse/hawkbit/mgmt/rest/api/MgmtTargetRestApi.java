@@ -151,7 +151,8 @@ public interface MgmtTargetRestApi {
     ResponseEntity<List<MgmtTarget>> createTargets(@RequestBody List<MgmtTargetRequestBody> targets);
 
     /**
-     * Handles the PUT request of updating a target. The ID is within the URL path of the request. A given ID in the request body is ignored.
+     * Handles the PUT request of updating a target. The ID is within the URL path of the request.
+     * The controllerId in the request body is ignored and cannot be changed through this endpoint.
      * It's not possible to set fields to {@code null} values.
      *
      * @param targetId the path parameter which contains the ID of the target
@@ -160,8 +161,8 @@ public interface MgmtTargetRestApi {
      * @return the updated target response which contains all fields also fields which have not updated
      */
     @Operation(summary = "Update target by id",
-            description = "Handles the PUT request of updating a target. The security token is only returned if the caller has " +
-                    "READ_TARGET_SECURITY_TOKEN.")
+            description = "Handles the PUT request of updating a target. The controllerId in the request body is ignored and cannot be " +
+                    "changed through this endpoint. The security token is only returned if the caller has READ_TARGET_SECURITY_TOKEN.")
     @PutResponses
     @RequiredPermissions(
             value = { ApiPermission.READ_TARGET, ApiPermission.UPDATE_TARGET },
