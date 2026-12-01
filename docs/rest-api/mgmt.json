@@ -684,7 +684,7 @@
           "Targets"
         ],
         "summary": "Update target by id",
-        "description": "Handles the PUT request of updating a target. The security token is only returned if the caller has READ_TARGET_SECURITY_TOKEN. Required Permissions: READ_TARGET, UPDATE_TARGET. Conditionally Required Permissions: READ_TARGET_SECURITY_TOKEN",
+        "description": "Handles the PUT request of updating a target. The controllerId in the request body is ignored and cannot be changed through this endpoint. The security token is only returned if the caller has READ_TARGET_SECURITY_TOKEN. Required Permissions: READ_TARGET, UPDATE_TARGET. Conditionally Required Permissions: READ_TARGET_SECURITY_TOKEN",
         "operationId": "updateTarget",
         "parameters": [
           {
@@ -17364,7 +17364,7 @@
           },
           "modules": {
             "type": "array",
-            "description": "Array of Software Modules assigned to the distribution set. Software Modules assigned to Distribution Set would define the 'complete' property of DistributionSet.Assigned Software Modules must be 'complete' in order DistributionSet to be 'complete'.Distribution Sets that are not 'complete' cannot be used in a Rollout/Auto-Assignment",
+            "description": "Array of existing Software Modules to be assigned to the distribution set. Each entry must contain the ID of an existing Software Module, which can be obtained from the Software Modules API (GET /rest/v1/softwaremodules). Software Modules assigned to Distribution Set would define the 'complete' property of DistributionSet. Assigned Software Modules must be 'complete' in order DistributionSet to be 'complete'. Distribution Sets that are not 'complete' cannot be used in a Rollout/Auto-Assignment",
             "example": [
               {
                 "id": 1
@@ -17393,7 +17393,7 @@
             "example": 108
           }
         },
-        "description": "Array of Software Modules assigned to the distribution set. Software Modules assigned to Distribution Set would define the 'complete' property of DistributionSet.Assigned Software Modules must be 'complete' in order DistributionSet to be 'complete'.Distribution Sets that are not 'complete' cannot be used in a Rollout/Auto-Assignment",
+        "description": "Array of existing Software Modules to be assigned to the distribution set. Each entry must contain the ID of an existing Software Module, which can be obtained from the Software Modules API (GET /rest/v1/softwaremodules). Software Modules assigned to Distribution Set would define the 'complete' property of DistributionSet. Assigned Software Modules must be 'complete' in order DistributionSet to be 'complete'. Distribution Sets that are not 'complete' cannot be used in a Rollout/Auto-Assignment",
         "example": [
           {
             "id": 1
