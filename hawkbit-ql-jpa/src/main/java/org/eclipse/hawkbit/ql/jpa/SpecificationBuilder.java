@@ -9,6 +9,8 @@
  */
 package org.eclipse.hawkbit.ql.jpa;
 
+import static org.eclipse.hawkbit.ql.Node.Comparison.LIKE_ESCAPED_WILDCARD;
+import static org.eclipse.hawkbit.ql.Node.Comparison.LIKE_WILDCARD;
 import static org.eclipse.hawkbit.ql.Node.Comparison.Operator.GT;
 import static org.eclipse.hawkbit.ql.Node.Comparison.Operator.GTE;
 import static org.eclipse.hawkbit.ql.Node.Comparison.Operator.IN;
@@ -78,9 +80,8 @@ public class SpecificationBuilder<T> {
 
     private class PredicateBuilder {
 
-        private static final char LIKE_WILDCARD = '*';
-        private static final String LIKE_WILDCARD_STR = String.valueOf(LIKE_WILDCARD);
-        private static final String ESCAPE_CHAR_WITH_ASTERISK = ESCAPE_CHAR + LIKE_WILDCARD_STR;
+        private static final String LIKE_WILDCARD_STR = "*";
+        private static final String ESCAPE_STR = String.valueOf(ESCAPE_CHAR);
 
         private static final Predicate[] PREDICATES_ARRAY_0 = new Predicate[0];
         private static final List<Object> NULL_VALUE;
@@ -371,17 +372,15 @@ public class SpecificationBuilder<T> {
             return (Path<String>) path;
         }
 
-        private String toSqlLikeValue(final String value) {
-            final String escaped = value.replace("%", ESCAPE_CHAR + "%").replace("_", ESCAPE_CHAR + "_");
-            final String finalizedValue;
-            if (escaped.contains(ESCAPE_CHAR_WITH_ASTERISK)) {
-                finalizedValue = escaped.replace(ESCAPE_CHAR_WITH_ASTERISK, "$")
-                        .replace(LIKE_WILDCARD, '%')
-                        .replace("$", ESCAPE_CHAR_WITH_ASTERISK);
-            } else {
-                finalizedValue = escaped.replace(LIKE_WILDCARD, '%');
-            }
-            return finalizedValue;
+        // Converts a LIKE value (see Comparison.LIKE_WILDCARD) to SQL LIKE: split on the wildcards (-> '%'), the parts are
+        // literals - the SQL LIKE special characters (the escape char, '%', '_') escaped
+        private static String toSqlLikeValue(final String value) {
+            return Arrays.stream(LIKE_WILDCARD.split(value, -1))
+                    .map(part -> part.replace(LIKE_ESCAPED_WILDCARD, LIKE_WILDCARD_STR)
+                            .replace(ESCAPE_STR, ESCAPE_STR + ESCAPE_STR)
+                            .replace("%", ESCAPE_STR + "%")
+                            .replace("_", ESCAPE_STR + "_"))
+                    .collect(Collectors.joining("%"));
         }
 
         @SuppressWarnings("java:S1221") // java:S1221 - intentionally to match the SQL wording

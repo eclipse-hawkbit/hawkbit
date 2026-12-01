@@ -9,6 +9,8 @@
  */
 package org.eclipse.hawkbit.ql;
 
+import static org.eclipse.hawkbit.ql.Node.Comparison.LIKE_ESCAPED_WILDCARD;
+import static org.eclipse.hawkbit.ql.Node.Comparison.LIKE_WILDCARD;
 import static org.eclipse.hawkbit.ql.Node.Comparison.Operator.EQ;
 import static org.eclipse.hawkbit.ql.Node.Comparison.Operator.GT;
 import static org.eclipse.hawkbit.ql.Node.Comparison.Operator.GTE;
@@ -29,6 +31,8 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiPredicate;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.eclipse.hawkbit.ql.Node.Comparison.Operator;
 import org.springframework.core.ResolvableType;
@@ -293,7 +297,13 @@ public class EntityMatcher {
     private static boolean like(final Object pattern, final Object value) {
         if (pattern instanceof String patternStr) {
             if (value instanceof String valueStr) {
-                return valueStr.matches(patternStr.replace("\\*", "$").replace("*", ".*").replace("$", "\\*"));
+                // Converts a LIKE pattern (see LIKE_WILDCARD) to a regex: split on the wildcards, the parts are
+                // literals (quoted - e.g. regex special '.', '(', '[', '$').
+                // DOTALL - as SQL LIKE '%', the wildcard matches line terminators too.
+                return Pattern.compile(Arrays.stream(LIKE_WILDCARD.split(patternStr, -1))
+                                .map(part -> Pattern.quote(part.replace(LIKE_ESCAPED_WILDCARD, "*")))
+                                .collect(Collectors.joining(".*")), Pattern.DOTALL)
+                        .matcher(valueStr).matches();
             } else if (value == null) {
                 return false; // null value cannot match any pattern
             } else {

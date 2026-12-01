@@ -195,13 +195,17 @@ public class RsqlParser {
                     // keep special backward compatible behaviour tags == '' means "null / has not or ''
                     return new Comparison(key, EQ, null, nodeSelector).or(new Comparison(key, EQ, "", nodeSelector));
                 }
-                return new Comparison(key, isLike(value) ? LIKE : EQ, value, nodeSelector);
+                return isLike(value)
+                        ? new Comparison(key, LIKE, value, nodeSelector)
+                        : new Comparison(key, EQ, unescape(value), nodeSelector);
             } else if (op == NOT || op == RSQLOperators.NOT_EQUAL) {
                 if ("".equals(value)) {
                     // keep special backward compatible behaviour. != '' means "not null / has and not ''
                     return new Comparison(key, LIKE, "*", nodeSelector).and(new Comparison(key, NE, "", nodeSelector));
                 }
-                return new Comparison(key, isLike(value) ? NOT_LIKE : NE, value, nodeSelector);
+                return isLike(value)
+                        ? new Comparison(key, NOT_LIKE, value, nodeSelector)
+                        : new Comparison(key, NE, unescape(value), nodeSelector);
             } else if (op == RSQLOperators.GREATER_THAN) {
                 return new Comparison(key, GT, value, nodeSelector);
             } else if (op == RSQLOperators.GREATER_THAN_OR_EQUAL) {
@@ -240,18 +244,16 @@ public class RsqlParser {
             }
         }
 
-        private static final String ESCAPE_CHAR_WITH_ASTERISK = "\\" + LIKE_WILDCARD;
-
+        // LIKE if the value has a wildcard - a not escaped '*' (see Comparison.LIKE_WILDCARD)
         private static boolean isLike(final Object value) {
-            if (value instanceof String valueStr) {
-                if (valueStr.contains(ESCAPE_CHAR_WITH_ASTERISK)) {
-                    return valueStr.replace(ESCAPE_CHAR_WITH_ASTERISK, "$").indexOf(LIKE_WILDCARD) != -1;
-                } else {
-                    return valueStr.indexOf(LIKE_WILDCARD) != -1;
-                }
-            } else {
-                return false;
-            }
+            return value instanceof String valueStr && Comparison.LIKE_WILDCARD.matcher(valueStr).find();
+        }
+
+        private static final String LIKE_WILDCARD_STR = String.valueOf(LIKE_WILDCARD);
+
+        // an EQ / NE value has no wildcard, but may have escaped (literal) '*' - '\*' is compared as '*'
+        private static Object unescape(final Object value) {
+            return value instanceof String valueStr ? valueStr.replace(Comparison.LIKE_ESCAPED_WILDCARD, LIKE_WILDCARD_STR) : value;
         }
     }
 }

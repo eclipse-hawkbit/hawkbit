@@ -47,10 +47,16 @@ class RsqlParserTest {
     @Test
     void testLikeComparison() {
         assertThat(parse("a == test*")).hasToString("a like \"test*\"");
-        assertThat(parse("a == test\\*")).hasToString("a == \"test\\*\"");
+        // no wildcard - equality, the escaped '*' is a literal '*'
+        assertThat(parse("a == test\\*")).hasToString("a == \"test*\"");
+        // escaped '*' and wildcard - like, the escaping is kept for the LIKE matching
+        assertThat(parse("a == test\\**")).hasToString("a like \"test\\**\"");
+        // '\' is special only before '*'
+        assertThat(parse("a == te\\st*")).hasToString("a like \"te\\st*\"");
 
         assertThat(parse("a != test*")).hasToString("a not like \"test*\"");
-        assertThat(parse("a != test\\*")).hasToString("a != \"test\\*\"");
+        assertThat(parse("a != test\\*")).hasToString("a != \"test*\"");
+        assertThat(parse("a != test\\**")).hasToString("a not like \"test\\**\"");
     }
 
     @Test
