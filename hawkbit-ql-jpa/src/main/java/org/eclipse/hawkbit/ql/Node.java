@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -126,6 +127,16 @@ public interface Node {
     @Value
     @Builder
     class Comparison implements Node {
+
+        /**
+         * The wildcard of a {@link Operator#LIKE} / {@link Operator#NOT_LIKE} value: a <code>*</code> not preceded by
+         * <code>\</code>. The backslash is special only before <code>*</code> - <code>\*</code> is a literal <code>*</code>
+         * (see {@link #LIKE_ESCAPED_WILDCARD}), every other character (including <code>\</code>, <code>%</code>,
+         * <code>_</code>) is a literal.
+         */
+        public static final Pattern LIKE_WILDCARD = Pattern.compile("(?<!\\\\)\\*");
+        /** The escaped (literal) <code>*</code> - in a LIKE value, as well as in an EQ / NE value. */
+        public static final String LIKE_ESCAPED_WILDCARD = "\\*";
 
         public enum Operator {
             EQ("=="),

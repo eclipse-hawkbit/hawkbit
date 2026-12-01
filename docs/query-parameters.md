@@ -110,15 +110,26 @@ q=field<basic_operator>value<composite_operator>field<basic_operator>value<...>
 
 ### Using Wildcards to Filter
 
-Use `*` for wildcard matches.
+Use `*` for wildcard matches. A value with a wildcard is matched as SQL `LIKE`, a value without one as equality.
 
-| Example URL                 | Description                                           |
-|-----------------------------|-------------------------------------------------------|
-| `/targets?q=name==ccu*`     | Returns targets with names starting with ccu          |
-| `/targets?q=name==*ccu`     | Returns targets with names ending with ccu            |
-| `/targets?q=name==*ccu*`    | Returns targets containing ccu in their name          |
-| `/targets?q=name=="ccu\\*"` | Returns targets with names starting with ccu*         |
-| `/targets?q=name=="*\\*\*"` | Returns targets containing asterisk(*) in their names |
+Escaping works on two levels:
+
+1. **FIQL / RSQL argument** - in a quoted argument (`'...'` or `"..."`) a backslash escapes the next character (`\x` is
+   `x`, so `\\` is `\` and `\*` is `*`). An unquoted argument is taken as is (a backslash is an ordinary character).
+2. **Wildcard** - in the argument value (after the level 1 unescaping) `\*` is a literal `*`. The backslash is special
+   only before `*` - every other character, including `\`, `%` and `_`, is a literal. A literal `\` directly followed by
+   the wildcard can't be expressed (`\\*` is a literal `\*`).
+
+| Example URL                  | Value (after level 1) | Description                                           |
+|------------------------------|-----------------------|-------------------------------------------------------|
+| `/targets?q=name==ccu*`      | `ccu*`                | Returns targets with names starting with ccu          |
+| `/targets?q=name==*ccu`      | `*ccu`                | Returns targets with names ending with ccu            |
+| `/targets?q=name==*ccu*`     | `*ccu*`               | Returns targets containing ccu in their name          |
+| `/targets?q=name==ccu\*`     | `ccu\*`               | Returns targets with name ccu* (no wildcard)          |
+| `/targets?q=name=="ccu\\*"`  | `ccu\*`               | Returns targets with name ccu* (no wildcard)          |
+| `/targets?q=name=="ccu\\**"` | `ccu\**`              | Returns targets with names starting with ccu*         |
+| `/targets?q=name=="*\\*\*"`  | `*\**`                | Returns targets containing asterisk(*) in their names |
+| `/targets?q=name==*50%25_*`  | `*50%_*`              | Returns targets containing 50%_ in their names        |
 
 ### Combining Sorting, Paging, and FIQL
 

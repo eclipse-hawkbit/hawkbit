@@ -90,6 +90,50 @@ class SpecificationBuilderTest {
         assertThat(filter("strValue==*tx or strValue=is=null")).hasSize(3).containsExactlyInAnyOrder(root1, root2, root5);
     }
 
+    // characters special in regex or SQL LIKE are literals - only '*' is a wildcard ('\*' is a literal '*')
+    @Test
+    void likeWithSpecialCharacters() {
+        final Root dot = rootRepository.save(new Root().setStrValue("a.b"));
+        final Root any = rootRepository.save(new Root().setStrValue("axb"));
+        final Root paren = rootRepository.save(new Root().setStrValue("a(b"));
+        final Root percent = rootRepository.save(new Root().setStrValue("a%b"));
+        final Root underscore = rootRepository.save(new Root().setStrValue("a_b"));
+        final Root star = rootRepository.save(new Root().setStrValue("a*b"));
+        final Root dollar = rootRepository.save(new Root().setStrValue("a$b"));
+        final Root bracket = rootRepository.save(new Root().setStrValue("a[b"));
+
+        assertThat(filter("strValue=='a.*'")).containsExactly(dot);
+        assertThat(filter("strValue=='a(*'")).containsExactly(paren);
+        assertThat(filter("strValue=='a%*'")).containsExactly(percent);
+        assertThat(filter("strValue=='a_*'")).containsExactly(underscore);
+        assertThat(filter("strValue=='a$*'")).containsExactly(dollar);
+        assertThat(filter("strValue=='a[*'")).containsExactly(bracket);
+        assertThat(filter("strValue=='a\\\\**'")).containsExactly(star);
+        assertThat(filter("strValue=='*b'")).containsExactlyInAnyOrder(dot, any, paren, percent, underscore, star, dollar, bracket);
+        assertThat(filter("strValue!='a.*'")).containsExactlyInAnyOrder(any, paren, percent, underscore, star, dollar, bracket);
+    }
+
+    // escaping - after the RSQL parsing (unquoted RSQL argument - no RSQL unescaping): only '\*' is an escape (a literal '*'),
+    // any other '\' is a literal; in EQ / NE values too
+    @Test
+    void likeWithEscapes() {
+        final Root oneBackslash = rootRepository.save(new Root().setStrValue("a\\b"));
+        final Root twoBackslashes = rootRepository.save(new Root().setStrValue("a\\\\b"));
+        final Root dollarStar = rootRepository.save(new Root().setStrValue("a$*b"));
+        final Root twoStars = rootRepository.save(new Root().setStrValue("a**b"));
+        final Root star = rootRepository.save(new Root().setStrValue("a*b"));
+
+        assertThat(filter("strValue==a\\b*")).containsExactly(oneBackslash);
+        assertThat(filter("strValue==a\\\\b*")).containsExactly(twoBackslashes);
+        assertThat(filter("strValue==a$\\**")).containsExactly(dollarStar);
+        assertThat(filter("strValue==a\\*\\**")).containsExactly(twoStars);
+        // escaped '*' in a quoted RSQL argument - '\\' is unescaped by RSQL to '\'
+        assertThat(filter("strValue=='a\\\\*\\\\**'")).containsExactly(twoStars);
+        // no wildcard - EQ / NE, '\*' compared as '*'
+        assertThat(filter("strValue==a\\*b")).containsExactly(star);
+        assertThat(filter("strValue!=a\\*b")).containsExactlyInAnyOrder(oneBackslash, twoBackslashes, dollarStar, twoStars);
+    }
+
     @Test
     void singularIntAttribute() {
         final Root root1 = rootRepository.save(new Root().setIntValue(0));
