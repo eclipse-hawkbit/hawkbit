@@ -270,8 +270,10 @@ public class DdiRootController implements DdiRootControllerRestApi {
         if (!action.isCancelingOrCanceled() && !action.isWaitingConfirmation()) {
             final DdiDeploymentBase base = generateDdiDeploymentBase(target, action, actionHistoryMessageCount);
             log.debug("Found an active UpdateAction for target {}. returning deployment: {}", controllerId, base);
-            controllerManagement.registerRetrieved(
-                    action.getId(), SERVER_MESSAGE_PREFIX + "Target retrieved update action and should start now the download.");
+            if (action.getStatus() != Action.Status.FINISHED) {
+                controllerManagement.registerRetrieved(
+                        action.getId(), SERVER_MESSAGE_PREFIX + "Target retrieved update action and should start now the download.");
+            }
             return new ResponseEntity<>(base, HttpStatus.OK);
         }
 
