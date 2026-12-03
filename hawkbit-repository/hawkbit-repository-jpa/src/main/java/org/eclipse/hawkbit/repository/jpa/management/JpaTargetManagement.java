@@ -459,24 +459,16 @@ public class JpaTargetManagement
 
     /**
      * Assigns the group to the targets matching the spec when the caller has scoped UPDATE target permissions. The bulk updates
-     * bypass the {@link TargetRepository} proxy, so the access rules are applied here:
+     * bypass the {@link TargetRepository} proxy, so the UPDATE access rules are applied here:
      * <ul>
-     *     <li>targets the caller can't read are ignored, as if they don't exist</li>
-     *
-     *     <li>if any of the readable targets is not updatable, an {@link InsufficientPermissionException} is thrown</li>
-     *     <li>if any of the targets would not be updatable after the group change (e.g. the caller moves it to or out of a group
+     *     <li>only the targets the caller is allowed to update are assigned, the others are ignored</li>
+     *     <li>if any of the targets would not be updatable after the group change (e.g. the caller moves it out of the group
      *     the scope is expressed on), an {@link InsufficientPermissionException} is thrown and the transaction is rolled back</li>
      * </ul>
      */
     private void assignTargetGroupWithAccessRules(
             final String group, final Specification<JpaTarget> targets, final Specification<JpaTarget> updateRules) {
-        final Specification<JpaTarget> readable = jpaRepository.getAccessController()
-                .map(ac -> ac.appendAccessRules(AccessController.Operation.READ, targets))
-                .orElse(targets);
-        final Specification<JpaTarget> updatable = readable.and(updateRules);
-        if (countDirect(readable) != countDirect(updatable)) {
-            throw new InsufficientPermissionException("Operation 'UPDATE' is not allowed for all of the targets");
-        }
+        final Specification<JpaTarget> updatable = targets.and(updateRules);
 
         log.debug("Assigning group {} with access rules on chunks.", group);
         final CriteriaBuilder cb = entityManager.getCriteriaBuilder();
