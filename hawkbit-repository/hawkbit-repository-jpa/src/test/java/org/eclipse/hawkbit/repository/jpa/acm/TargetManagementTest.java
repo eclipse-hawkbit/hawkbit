@@ -176,6 +176,101 @@ class TargetManagementTest extends AbstractAccessControllerManagementTest {
     }
 
     @Test
+    void verifyTargetGroupAssignmentWithGroupScopes() {
+        // initial state: target1 -> teamA, target2 -> teamB, target3 -> no group
+        setGroup(target1Type1, "teamA");
+        setGroup(target2Type2, "teamB");
+        final String controllerId1 = target1Type1.getControllerId();
+        final String controllerId2 = target2Type2.getControllerId();
+        final String controllerId3 = target3Type2.getControllerId();
+        runAs(withAuthorities(READ_TARGET + "/group==teamA", UPDATE_TARGET + "/group==teamA"), () -> {
+            // find by group is scoped by the READ access rules
+            assertThat(targetManagement.findTargetsByGroup("teamA", false, UNPAGED))
+                    .extracting(Identifiable::getId).containsExactly(target1Type1.getId());
+            assertThat(targetManagement.findTargetsByGroup("teamB", false, UNPAGED)).isEmpty();
+            assertThat(targetManagement.findTargetsByGroup("teamB", true, UNPAGED)).isEmpty();
+
+            // targets which are not readable are ignored - can't be moved in the own scope or out of other scopes
+            targetManagement.assignTargetsWithGroup("teamA", List.of(controllerId2));
+            targetManagement.assignTargetGroupWithRsql("teamA", "controllerId==" + controllerId3);
+            targetManagement.assignTargetsWithGroup(null, List.of(controllerId2));
+            targetManagement.assignTargetGroupWithRsql("teamA", "id==*"); // matches only the own target1
+
+            // the own target can't be moved out of the scope
+            final List<String> ownTarget = List.of(controllerId1);
+            assertThatThrownBy(() -> targetManagement.assignTargetsWithGroup("teamB", ownTarget))
+                    .isInstanceOf(InsufficientPermissionException.class);
+            assertThatThrownBy(() -> targetManagement.assignTargetsWithGroup(null, ownTarget))
+                    .isInstanceOf(InsufficientPermissionException.class);
+            assertThatThrownBy(() -> targetManagement.assignTargetGroupWithRsql("teamB", "id==*"))
+                    .isInstanceOf(InsufficientPermissionException.class);
+        });
+        // nothing changed
+        assertGroup(target1Type1, "teamA");
+        assertGroup(target2Type2, "teamB");
+        assertGroup(target3Type2, null);
+
+        runAs(withAuthorities(READ_TARGET, UPDATE_TARGET + "/group==teamA"), () -> {
+            // readable, but not updatable targets (target2 in teamB, target3 without group) -> fail, without changing any of the targets
+            final List<String> targets = List.of(controllerId1, controllerId2);
+            assertThatThrownBy(() -> targetManagement.assignTargetsWithGroup("teamA", targets))
+                    .isInstanceOf(InsufficientPermissionException.class);
+            assertThatThrownBy(() -> targetManagement.assignTargetGroupWithRsql("teamA", "id==*"))
+                    .isInstanceOf(InsufficientPermissionException.class);
+        });
+        // nothing changed
+        assertGroup(target1Type1, "teamA");
+        assertGroup(target2Type2, "teamB");
+        assertGroup(target3Type2, null);
+    }
+
+    @Test
+    void verifyTargetGroupAssignmentWithNonGroupScopes() {
+        // initial state: no groups; only target1 is of targetType1, so only target1 is updatable
+        final String controllerId1 = target1Type1.getControllerId();
+        final String controllerId2 = target2Type2.getControllerId();
+        runAs(withAuthorities(READ_TARGET, UPDATE_TARGET + "/type.id==" + targetType1.getId()), () -> {
+            targetManagement.assignTargetsWithGroup("group1", List.of(controllerId1));
+            targetManagement.assignTargetGroupWithRsql("group2", "type.id==" + targetType1.getId());
+
+            final List<String> notUpdatable = List.of(controllerId2);
+            assertThatThrownBy(() -> targetManagement.assignTargetsWithGroup("group1", notUpdatable))
+                    .isInstanceOf(InsufficientPermissionException.class);
+            assertThatThrownBy(() -> targetManagement.assignTargetGroupWithRsql("group1", "id==*"))
+                    .isInstanceOf(InsufficientPermissionException.class);
+            assertThatThrownBy(() -> targetManagement.assignTargetsWithGroup(null, notUpdatable))
+                    .isInstanceOf(InsufficientPermissionException.class);
+        });
+        // target1 got group1 and then group2, the failed calls didn't change anything
+        assertGroup(target1Type1, "group2");
+        assertGroup(target2Type2, null);
+        assertGroup(target3Type2, null);
+    }
+
+    @Test
+    void verifyTargetGroupAssignmentWithNegations() {
+        // negations (NOT EXISTS sub-queries) in the rsql and in the scopes - only target3 doesn't have targetTag1
+        runAs(withAuthorities(READ_TARGET, UPDATE_TARGET + "/tag!=" + targetTag1.getName()), () -> {
+            targetManagement.assignTargetGroupWithRsql("group1", "tag!=" + targetTag1.getName());
+            assertThatThrownBy(() -> targetManagement.assignTargetGroupWithRsql("group1", "type.id!=" + targetType2.getId()))
+                    .isInstanceOf(InsufficientPermissionException.class);
+        });
+        assertGroup(target1Type1, null);
+        assertGroup(target2Type2, null);
+        assertGroup(target3Type2, "group1");
+    }
+
+    private void setGroup(final Target target, final String group) {
+        targetManagement.update(Update.builder().id(target.getId()).group(group).build());
+    }
+
+    private void assertGroup(final Target target, final String expectedGroup) {
+        assertThat(targetManagement.get(target.getId()).getGroup())
+                .as("group of %s", target.getControllerId())
+                .isEqualTo(expectedGroup);
+    }
+
+    @Test
     void verifyUpdate() {
         final TargetTag testTag = testdataFactory.createTargetTags(1, "testTag").get(0);
         final Long testTagId = testTag.getId();
