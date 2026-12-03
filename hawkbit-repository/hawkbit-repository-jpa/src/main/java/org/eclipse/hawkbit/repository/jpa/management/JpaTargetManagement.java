@@ -42,6 +42,7 @@ import org.eclipse.hawkbit.repository.QuotaManagement;
 import org.eclipse.hawkbit.repository.TargetManagement;
 import org.eclipse.hawkbit.repository.exception.EntityAlreadyExistsException;
 import org.eclipse.hawkbit.repository.exception.EntityNotFoundException;
+import org.eclipse.hawkbit.repository.exception.InsufficientPermissionException;
 import org.eclipse.hawkbit.repository.jpa.Jpa;
 import org.eclipse.hawkbit.repository.jpa.JpaManagementHelper;
 import org.eclipse.hawkbit.repository.jpa.acm.AccessController;
@@ -389,13 +390,18 @@ public class JpaTargetManagement
         // Quota check
         assertTargetGroupQuota(Collections.singletonList(group));
 
-        // Switch back to UpdateAllQuery if switching back to hibernate. (EclipseLink does not work well with UpdateAllQuery)
-        // EclipseLink: using subquery approach — applying predicate directly to the UPDATE root
-        // fails for NOT EXISTS due to UpdateAllQuery's @Id resolution bug
-        // BUG Reported: https://github.com/eclipse-ee4j/eclipselink/issues/2757
-        // Hibernate: applies predicate directly to the UPDATE root — Hibernate handles
-        // NOT EXISTS subqueries correctly in CriteriaUpdate context. So this problem does not exist there.
-        if (Jpa.JPA_VENDOR == Jpa.JpaVendor.ECLIPSELINK && containsNegation(rsql)) {
+        final Optional<Specification<JpaTarget>> updateAccessRules = targetUpdateAccessRules();
+        if (updateAccessRules.isPresent()) {
+            // caller with scoped permissions - always on chunks, ids are needed to verify the scopes after the update
+            assignTargetGroupWithAccessRules(
+                    group, QLSupport.getInstance().buildSpec(rsql, TargetFields.class), updateAccessRules.get());
+        } else if (Jpa.JPA_VENDOR == Jpa.JpaVendor.ECLIPSELINK && containsNegation(rsql)) {
+            // Switch back to UpdateAllQuery if switching back to hibernate. (EclipseLink does not work well with UpdateAllQuery)
+            // EclipseLink: using subquery approach — applying predicate directly to the UPDATE root
+            // fails for NOT EXISTS due to UpdateAllQuery's @Id resolution bug
+            // BUG Reported: https://github.com/eclipse-ee4j/eclipselink/issues/2757
+            // Hibernate: applies predicate directly to the UPDATE root — Hibernate handles
+            // NOT EXISTS subqueries correctly in CriteriaUpdate context. So this problem does not exist there.
             log.debug("Assigning group {} with rsql {} on chunks.", group, rsql);
             assignTargetGroupOnChunks(group, rsql);
         } else {
@@ -446,6 +452,78 @@ public class JpaTargetManagement
         } while (true);
     }
 
+    // the UPDATE access rules (scopes) of the caller, empty if the caller is allowed to update all targets
+    private Optional<Specification<JpaTarget>> targetUpdateAccessRules() {
+        return jpaRepository.getAccessController().flatMap(ac -> ac.getAccessRules(AccessController.Operation.UPDATE));
+    }
+
+    /**
+     * Assigns the group to the targets matching the spec when the caller has scoped UPDATE target permissions. The bulk updates
+     * bypass the {@link TargetRepository} proxy, so the access rules are applied here:
+     * <ul>
+     *     <li>targets the caller can't read are ignored, as if they don't exist</li>
+     *
+     *     <li>if any of the readable targets is not updatable, an {@link InsufficientPermissionException} is thrown</li>
+     *     <li>if any of the targets would not be updatable after the group change (e.g. the caller moves it to or out of a group
+     *     the scope is expressed on), an {@link InsufficientPermissionException} is thrown and the transaction is rolled back</li>
+     * </ul>
+     */
+    private void assignTargetGroupWithAccessRules(
+            final String group, final Specification<JpaTarget> targets, final Specification<JpaTarget> updateRules) {
+        final Specification<JpaTarget> readable = jpaRepository.getAccessController()
+                .map(ac -> ac.appendAccessRules(AccessController.Operation.READ, targets))
+                .orElse(targets);
+        final Specification<JpaTarget> updatable = readable.and(updateRules);
+        if (countDirect(readable) != countDirect(updatable)) {
+            throw new InsufficientPermissionException("Operation 'UPDATE' is not allowed for all of the targets");
+        }
+
+        log.debug("Assigning group {} with access rules on chunks.", group);
+        final CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        long lastId = -1;
+        List<Long> chunk;
+        do {
+            final long afterId = lastId;
+            final CriteriaQuery<Long> select = cb.createQuery(Long.class);
+            final Root<JpaTarget> root = select.from(JpaTarget.class);
+            select.select(root.get(AbstractJpaBaseEntity_.ID))
+                    .where(cb.and(
+                            updatable.toPredicate(root, select, cb),
+                            cb.greaterThan(root.get(AbstractJpaBaseEntity_.ID), afterId)))
+                    .orderBy(cb.asc(root.get(AbstractJpaBaseEntity_.ID)));
+            // keyset paging - the update could change the matching of the already processed targets, so no offset paging
+            chunk = entityManager.createQuery(select).setMaxResults(assignTargetGroupChunkSize).getResultList();
+            if (chunk.isEmpty()) {
+                break;
+            }
+
+            final List<Long> ids = chunk;
+            final CriteriaUpdate<JpaTarget> update = cb.createCriteriaUpdate(JpaTarget.class);
+            update.set("group", group);
+            update.where(update.getRoot().get(AbstractJpaBaseEntity_.ID).in(ids));
+            entityManager.createQuery(update).executeUpdate();
+
+            // the targets shall remain updatable after the change - same as for the single target update
+            final Specification<JpaTarget> updatedTargets = (targetRoot, query, criteriaBuilder) ->
+                    targetRoot.get(AbstractJpaBaseEntity_.ID).in(ids);
+            if (countDirect(updatedTargets.and(updateRules)) != ids.size()) {
+                throw new InsufficientPermissionException(
+                        "Operation 'UPDATE' is not allowed - the targets would not be updatable after the group assignment");
+            }
+
+            lastId = chunk.get(chunk.size() - 1);
+        } while (chunk.size() == assignTargetGroupChunkSize);
+    }
+
+    // counts directly via the entity manager - no access rules applied, other than the ones in the spec
+    private long countDirect(final Specification<JpaTarget> spec) {
+        final CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        final CriteriaQuery<Long> query = cb.createQuery(Long.class);
+        final Root<JpaTarget> root = query.from(JpaTarget.class);
+        query.select(cb.count(root)).where(spec.toPredicate(root, query, cb));
+        return entityManager.createQuery(query).getSingleResult();
+    }
+
     @Override
     @Transactional
     @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
@@ -453,13 +531,19 @@ public class JpaTargetManagement
         // Quota check
         assertTargetGroupQuota(Collections.singletonList(group));
 
-        final CriteriaBuilder cb = entityManager.getCriteriaBuilder();
-        CriteriaUpdate<JpaTarget> criteriaQuery = cb.createCriteriaUpdate(JpaTarget.class);
-        Root<JpaTarget> root = criteriaQuery.from(JpaTarget.class);
-        CriteriaBuilder.In<String> in = cb.in(root.get("controllerId"));
-        controllerIds.forEach(in::value);
+        final Optional<Specification<JpaTarget>> updateAccessRules = targetUpdateAccessRules();
+        if (updateAccessRules.isPresent()) {
+            assignTargetGroupWithAccessRules(
+                    group, (targetRoot, query, cb) -> targetRoot.get(JpaTarget_.controllerId).in(controllerIds), updateAccessRules.get());
+        } else {
+            final CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+            CriteriaUpdate<JpaTarget> criteriaQuery = cb.createCriteriaUpdate(JpaTarget.class);
+            Root<JpaTarget> root = criteriaQuery.from(JpaTarget.class);
+            CriteriaBuilder.In<String> in = cb.in(root.get("controllerId"));
+            controllerIds.forEach(in::value);
 
-        entityManager.createQuery(criteriaQuery.set("group", group).where(in)).executeUpdate();
+            entityManager.createQuery(criteriaQuery.set("group", group).where(in)).executeUpdate();
+        }
     }
 
     @Override
