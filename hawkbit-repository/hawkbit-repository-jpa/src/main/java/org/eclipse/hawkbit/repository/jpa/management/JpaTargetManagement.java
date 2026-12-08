@@ -303,29 +303,6 @@ public class JpaTargetManagement
     @Override
     @Transactional
     @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
-    public Target assignType(final String controllerId, final Long targetTypeId) {
-        final JpaTarget target = jpaRepository.getByControllerId(controllerId);
-
-        jpaRepository.getAccessController().ifPresent(acm ->
-                acm.assertOperationAllowed(AccessController.Operation.UPDATE, target));
-
-        final JpaTargetType targetType = targetTypeRepository.getById(targetTypeId);
-        target.setTargetType(targetType);
-        return jpaRepository.save(target);
-    }
-
-    @Override
-    @Transactional
-    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
-    public Target unassignType(final String controllerId) {
-        final JpaTarget target = jpaRepository.getByControllerId(controllerId);
-        target.setTargetType(null);
-        return jpaRepository.save(target);
-    }
-
-    @Override
-    @Transactional
-    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
     public List<Target> assignTag(
             final Collection<String> controllerIds, final long targetTagId, final Consumer<Collection<String>> notFoundHandler) {
         return assignTag0(controllerIds, targetTagId, notFoundHandler);
@@ -336,6 +313,18 @@ public class JpaTargetManagement
     @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
     public List<Target> assignTag(final Collection<String> controllerIds, final long targetTagId) {
         return assignTag0(controllerIds, targetTagId, null);
+    }
+
+    private List<Target> assignTag0(
+            final Collection<String> controllerIds, final long targetTagId, final Consumer<Collection<String>> notFoundHandler) {
+        return updateTag(controllerIds, targetTagId, notFoundHandler, (tag, target) -> {
+            if (target.getTags().contains(tag)) {
+                return target;
+            } else {
+                target.addTag(tag);
+                return jpaRepository.save(target);
+            }
+        });
     }
 
     @Override
@@ -357,6 +346,41 @@ public class JpaTargetManagement
     @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
     public List<Target> unassignTag(final Collection<String> controllerIds, final long targetTagId) {
         return unassignTag0(controllerIds, targetTagId, null);
+    }
+
+    private List<Target> unassignTag0(
+            final Collection<String> controllerIds, final long targetTagId, final Consumer<Collection<String>> notFoundHandler) {
+        return updateTag(controllerIds, targetTagId, notFoundHandler, (tag, target) -> {
+            if (target.getTags().contains(tag)) {
+                target.removeTag(tag);
+                return jpaRepository.save(target);
+            } else {
+                return target;
+            }
+        });
+    }
+
+    @Override
+    @Transactional
+    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
+    public Target assignType(final String controllerId, final Long targetTypeId) {
+        final JpaTarget target = jpaRepository.getByControllerId(controllerId);
+
+        jpaRepository.getAccessController().ifPresent(acm ->
+                acm.assertOperationAllowed(AccessController.Operation.UPDATE, target));
+
+        final JpaTargetType targetType = targetTypeRepository.getById(targetTypeId);
+        target.setTargetType(targetType);
+        return jpaRepository.save(target);
+    }
+
+    @Override
+    @Transactional
+    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
+    public Target unassignType(final String controllerId) {
+        final JpaTarget target = jpaRepository.getByControllerId(controllerId);
+        target.setTargetType(null);
+        return jpaRepository.save(target);
     }
 
     @Override
@@ -386,141 +410,8 @@ public class JpaTargetManagement
         }
     }
 
-    @Override
-    @Transactional
-    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
-    public void assignTargetsWithGroup(String group, List<String> controllerIds) {
-        // Quota check
-        assertTargetGroupQuota(Collections.singletonList(group));
-
-        final Optional<Specification<JpaTarget>> updateAccessRules = targetUpdateAccessRules();
-        if (updateAccessRules.isPresent()) {
-            final Specification<JpaTarget> targets = (targetRoot, query, cb) -> targetRoot.get(JpaTarget_.controllerId).in(controllerIds);
-            // explicitly requested targets - unlike for the rsql, fail if any of them (the existing ones) is not updatable
-            if (countDirect(targets) != countDirect(targets.and(updateAccessRules.get()))) {
-                throw new InsufficientPermissionException("Operation 'UPDATE' is not allowed for all of the targets");
-            }
-            assignTargetGroupWithAccessRules(group, targets, updateAccessRules.get());
-        } else {
-            final CriteriaBuilder cb = entityManager.getCriteriaBuilder();
-            CriteriaUpdate<JpaTarget> criteriaQuery = cb.createCriteriaUpdate(JpaTarget.class);
-            Root<JpaTarget> root = criteriaQuery.from(JpaTarget.class);
-            CriteriaBuilder.In<String> in = cb.in(root.get("controllerId"));
-            controllerIds.forEach(in::value);
-
-            entityManager.createQuery(criteriaQuery.set("group", group).where(in)).executeUpdate();
-        }
-    }
-
-    @Override
-    public Page<Target> findTargetsByGroup(String group, final boolean withSubgroups, final Pageable pageable) {
-        if (withSubgroups) {
-            // search for eq(group) and like(group%)
-            return JpaManagementHelper
-                    .findAllWithCountBySpec(jpaRepository, List.of(TargetSpecifications.eqOrSubTargetGroup(group)), pageable);
-        } else {
-            return JpaManagementHelper
-                    .findAllWithCountBySpec(jpaRepository, List.of(TargetSpecifications.eqTargetGroup(group)), pageable);
-        }
-    }
-
-    @Override
-    public List<String> findGroups(String tenant) {
-        return jpaRepository.findDistinctGroups(tenant);
-    }
-
-    @Override
-    @Transactional
-    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
-    public void createMetadata(final String controllerId, final String key, final String value) {
-        final JpaTarget target = jpaRepository.getByControllerId(controllerId);
-
-        // get the modifiable metadata map
-        final Map<String, String> metadata = target.getMetadata();
-        if (!metadata.containsKey(key)) {
-            assertMetadataQuota(target.getId(), metadata.size() + 1);
-        }
-        metadata.put(key, value);
-
-        jpaRepository.save(target);
-    }
-
-    @Override
-    @Transactional
-    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
-    public void createMetadata(final String controllerId, final Map<String, String> md) {
-        final JpaTarget target = jpaRepository.getByControllerId(controllerId);
-
-        // get the modifiable metadata map
-        final Map<String, String> metadata = target.getMetadata();
-        md.keySet().forEach(key -> {
-            if (metadata.containsKey(key)) {
-                throw new EntityAlreadyExistsException("Metadata entry with key '" + key + "' already exists");
-            }
-        });
-        metadata.putAll(md);
-
-        assertMetadataQuota(target.getId(), metadata.size());
-        jpaRepository.save(target);
-    }
-
-    @Override
-    public String getMetadata(final String controllerId, final String key) {
-        return getMap(controllerId, JpaTarget_.metadata).get(key);
-    }
-
-    @Override
-    public Map<String, String> getMetadata(final String controllerId) {
-        return getMap(controllerId, JpaTarget_.metadata);
-    }
-
-    @Override
-    @Transactional
-    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
-    public void deleteMetadata(final String controllerId, final String key) {
-        final JpaTarget target = jpaRepository.getByControllerId(controllerId);
-
-        // get the modifiable metadata map
-        final Map<String, String> metadata = target.getMetadata();
-        if (metadata.remove(key) == null) {
-            throw new EntityNotFoundException("Target metadata", controllerId + ":" + key);
-        }
-
-        jpaRepository.save(target);
-    }
-
     private static boolean containsNegation(final String rsql) {
         return rsql.contains("!=") || rsql.contains("=out=") || rsql.contains("=notlike=");
-    }
-
-    private static Collection<String> notFound(final Collection<String> controllerIds, final List<JpaTarget> foundTargets) {
-        final Map<String, JpaTarget> foundTargetMap = foundTargets.stream()
-                .collect(Collectors.toMap(Target::getControllerId, Function.identity()));
-        return controllerIds.stream().filter(id -> !foundTargetMap.containsKey(id)).toList();
-    }
-
-    private List<Target> assignTag0(
-            final Collection<String> controllerIds, final long targetTagId, final Consumer<Collection<String>> notFoundHandler) {
-        return updateTag(controllerIds, targetTagId, notFoundHandler, (tag, target) -> {
-            if (target.getTags().contains(tag)) {
-                return target;
-            } else {
-                target.addTag(tag);
-                return jpaRepository.save(target);
-            }
-        });
-    }
-
-    private List<Target> unassignTag0(
-            final Collection<String> controllerIds, final long targetTagId, final Consumer<Collection<String>> notFoundHandler) {
-        return updateTag(controllerIds, targetTagId, notFoundHandler, (tag, target) -> {
-            if (target.getTags().contains(tag)) {
-                target.removeTag(tag);
-                return jpaRepository.save(target);
-            } else {
-                return target;
-            }
-        });
     }
 
     private void assignTargetGroupDirect(final String group, final String rsql) {
@@ -616,6 +507,109 @@ public class JpaTargetManagement
         } while (chunk.size() == assignTargetGroupChunkSize);
     }
 
+    @Override
+    @Transactional
+    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
+    public void assignTargetsWithGroup(String group, List<String> controllerIds) {
+        // Quota check
+        assertTargetGroupQuota(Collections.singletonList(group));
+
+        final Optional<Specification<JpaTarget>> updateAccessRules = targetUpdateAccessRules();
+        if (updateAccessRules.isPresent()) {
+            final Specification<JpaTarget> targets = (targetRoot, query, cb) -> targetRoot.get(JpaTarget_.controllerId).in(controllerIds);
+            // explicitly requested targets - unlike for the rsql, fail if any of them (the existing ones) is not updatable
+            if (countDirect(targets) != countDirect(targets.and(updateAccessRules.get()))) {
+                throw new InsufficientPermissionException("Operation 'UPDATE' is not allowed for all of the targets");
+            }
+            assignTargetGroupWithAccessRules(group, targets, updateAccessRules.get());
+        } else {
+            final CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+            CriteriaUpdate<JpaTarget> criteriaQuery = cb.createCriteriaUpdate(JpaTarget.class);
+            Root<JpaTarget> root = criteriaQuery.from(JpaTarget.class);
+            CriteriaBuilder.In<String> in = cb.in(root.get("controllerId"));
+            controllerIds.forEach(in::value);
+
+            entityManager.createQuery(criteriaQuery.set("group", group).where(in)).executeUpdate();
+        }
+    }
+
+    @Override
+    public Page<Target> findTargetsByGroup(String group, final boolean withSubgroups, final Pageable pageable) {
+        if (withSubgroups) {
+            // search for eq(group) and like(group%)
+            return JpaManagementHelper
+                    .findAllWithCountBySpec(jpaRepository, List.of(TargetSpecifications.eqOrSubTargetGroup(group)), pageable);
+        } else {
+            return JpaManagementHelper
+                    .findAllWithCountBySpec(jpaRepository, List.of(TargetSpecifications.eqTargetGroup(group)), pageable);
+        }
+    }
+
+    @Override
+    public List<String> findGroups(String tenant) {
+        return jpaRepository.findDistinctGroups(tenant);
+    }
+
+    @Override
+    @Transactional
+    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
+    public void createMetadata(final String controllerId, final String key, final String value) {
+        final JpaTarget target = jpaRepository.getByControllerId(controllerId);
+
+        // get the modifiable metadata map
+        final Map<String, String> metadata = target.getMetadata();
+        if (!metadata.containsKey(key)) {
+            assertMetadataQuota(target.getId(), metadata.size() + 1);
+        }
+        metadata.put(key, value);
+
+        jpaRepository.save(target);
+    }
+
+    @Override
+    @Transactional
+    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
+    public void createMetadata(final String controllerId, final Map<String, String> md) {
+        final JpaTarget target = jpaRepository.getByControllerId(controllerId);
+
+        // get the modifiable metadata map
+        final Map<String, String> metadata = target.getMetadata();
+        md.keySet().forEach(key -> {
+            if (metadata.containsKey(key)) {
+                throw new EntityAlreadyExistsException("Metadata entry with key '" + key + "' already exists");
+            }
+        });
+        metadata.putAll(md);
+
+        assertMetadataQuota(target.getId(), metadata.size());
+        jpaRepository.save(target);
+    }
+
+    @Override
+    public Map<String, String> getMetadata(final String controllerId) {
+        return getMap(controllerId, JpaTarget_.metadata);
+    }
+
+    @Override
+    public String getMetadata(final String controllerId, final String key) {
+        return getMap(controllerId, JpaTarget_.metadata).get(key);
+    }
+
+    @Override
+    @Transactional
+    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
+    public void deleteMetadata(final String controllerId, final String key) {
+        final JpaTarget target = jpaRepository.getByControllerId(controllerId);
+
+        // get the modifiable metadata map
+        final Map<String, String> metadata = target.getMetadata();
+        if (metadata.remove(key) == null) {
+            throw new EntityNotFoundException("Target metadata", controllerId + ":" + key);
+        }
+
+        jpaRepository.save(target);
+    }
+
     private Map<String, String> getMap(final String controllerId, final MapAttribute<JpaTarget, String, String> mapAttribute) {
         jpaRepository.getByControllerId(controllerId);
 
@@ -634,6 +628,12 @@ public class JpaTargetManagement
                 .getResultList()
                 .stream()
                 .collect(Collectors.toMap(entry -> (String) entry[0], entry -> (String) entry[1], (v1, v2) -> v1, LinkedHashMap::new));
+    }
+
+    private static Collection<String> notFound(final Collection<String> controllerIds, final List<JpaTarget> foundTargets) {
+        final Map<String, JpaTarget> foundTargetMap = foundTargets.stream()
+                .collect(Collectors.toMap(Target::getControllerId, Function.identity()));
+        return controllerIds.stream().filter(id -> !foundTargetMap.containsKey(id)).toList();
     }
 
     private void assertMetadataQuota(final Long targetId, final int requested) {
