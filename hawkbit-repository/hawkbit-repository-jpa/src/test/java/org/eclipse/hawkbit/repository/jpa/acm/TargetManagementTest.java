@@ -195,15 +195,6 @@ class TargetManagementTest extends AbstractAccessControllerManagementTest {
             targetManagement.assignTargetGroupWithRsql("teamA", "controllerId==" + controllerId3);
             targetManagement.assignTargetsWithGroup(null, List.of(controllerId2));
             targetManagement.assignTargetGroupWithRsql("teamA", "id==*"); // matches only the own target1
-
-            // the own target can't be moved out of the scope
-            final List<String> ownTarget = List.of(controllerId1);
-            assertThatThrownBy(() -> targetManagement.assignTargetsWithGroup("teamB", ownTarget))
-                    .isInstanceOf(InsufficientPermissionException.class);
-            assertThatThrownBy(() -> targetManagement.assignTargetsWithGroup(null, ownTarget))
-                    .isInstanceOf(InsufficientPermissionException.class);
-            assertThatThrownBy(() -> targetManagement.assignTargetGroupWithRsql("teamB", "id==*"))
-                    .isInstanceOf(InsufficientPermissionException.class);
         });
         // nothing changed
         assertGroup(target1Type1, "teamA");
@@ -217,6 +208,17 @@ class TargetManagementTest extends AbstractAccessControllerManagementTest {
         });
         // nothing changed - target1 is in teamA already, target2 and target3 are not updatable
         assertGroup(target1Type1, "teamA");
+        assertGroup(target2Type2, "teamB");
+        assertGroup(target3Type2, null);
+
+        runAs(withAuthorities(READ_TARGET + "/group==teamA", UPDATE_TARGET + "/group==teamA"), () -> {
+            // the own targets could be handed over to another group - afterwards they are out of the scope
+            targetManagement.assignTargetGroupWithRsql("teamB", "id==*");
+            assertThat(targetManagement.findTargetsByGroup("teamB", false, UNPAGED)).isEmpty();
+            // and can't be taken back
+            targetManagement.assignTargetsWithGroup("teamA", List.of(controllerId1));
+        });
+        assertGroup(target1Type1, "teamB");
         assertGroup(target2Type2, "teamB");
         assertGroup(target3Type2, null);
     }
