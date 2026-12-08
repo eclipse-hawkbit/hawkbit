@@ -497,7 +497,6 @@ public class JpaTargetManagement
         } while (chunk.size() == assignTargetGroupChunkSize);
     }
 
-
     @Override
     @Transactional
     @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)

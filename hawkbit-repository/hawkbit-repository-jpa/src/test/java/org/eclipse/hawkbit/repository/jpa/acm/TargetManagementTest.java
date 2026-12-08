@@ -255,16 +255,6 @@ class TargetManagementTest extends AbstractAccessControllerManagementTest {
         assertGroup(target3Type2, "group1");
     }
 
-    private void setGroup(final Target target, final String group) {
-        targetManagement.update(Update.builder().id(target.getId()).group(group).build());
-    }
-
-    private void assertGroup(final Target target, final String expectedGroup) {
-        assertThat(targetManagement.get(target.getId()).getGroup())
-                .as("group of %s", target.getControllerId())
-                .isEqualTo(expectedGroup);
-    }
-
     @Test
     void verifyUpdate() {
         final TargetTag testTag = testdataFactory.createTargetTags(1, "testTag").get(0);
@@ -349,6 +339,16 @@ class TargetManagementTest extends AbstractAccessControllerManagementTest {
 
             targetManagement.delete(List.of(target1Type1.getId()));
         });
+    }
+
+    private void setGroup(final Target target, final String group) {
+        targetManagement.update(Update.builder().id(target.getId()).group(group).build());
+    }
+
+    private void assertGroup(final Target target, final String expectedGroup) {
+        assertThat(targetManagement.get(target.getId()).getGroup())
+                .as("group of %s", target.getControllerId())
+                .isEqualTo(expectedGroup);
     }
 
     private void prepareFinishedUpdates(final DistributionSet ds, final Target... targets) {
