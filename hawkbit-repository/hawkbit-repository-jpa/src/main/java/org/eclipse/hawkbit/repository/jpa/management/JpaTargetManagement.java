@@ -484,13 +484,12 @@ public class JpaTargetManagement
         long lastId = -1;
         List<Long> chunk;
         do {
-            final long afterId = lastId;
             final CriteriaQuery<Long> select = cb.createQuery(Long.class);
             final Root<JpaTarget> root = select.from(JpaTarget.class);
             select.select(root.get(AbstractJpaBaseEntity_.ID))
                     .where(cb.and(
                             updatable.toPredicate(root, select, cb),
-                            cb.greaterThan(root.get(AbstractJpaBaseEntity_.ID), afterId)))
+                            cb.greaterThan(root.get(AbstractJpaBaseEntity_.ID), lastId)))
                     .orderBy(cb.asc(root.get(AbstractJpaBaseEntity_.ID)));
             // keyset paging - the update could change the matching of the already processed targets, so no offset paging
             chunk = entityManager.createQuery(select).setMaxResults(assignTargetGroupChunkSize).getResultList();
