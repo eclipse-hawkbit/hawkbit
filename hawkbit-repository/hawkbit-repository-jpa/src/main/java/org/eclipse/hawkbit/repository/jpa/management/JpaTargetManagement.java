@@ -42,6 +42,7 @@ import org.eclipse.hawkbit.repository.QuotaManagement;
 import org.eclipse.hawkbit.repository.TargetManagement;
 import org.eclipse.hawkbit.repository.exception.EntityAlreadyExistsException;
 import org.eclipse.hawkbit.repository.exception.EntityNotFoundException;
+import org.eclipse.hawkbit.repository.exception.InsufficientPermissionException;
 import org.eclipse.hawkbit.repository.jpa.Jpa;
 import org.eclipse.hawkbit.repository.jpa.JpaManagementHelper;
 import org.eclipse.hawkbit.repository.jpa.acm.AccessController;
@@ -302,6 +303,29 @@ public class JpaTargetManagement
     @Override
     @Transactional
     @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
+    public Target assignType(final String controllerId, final Long targetTypeId) {
+        final JpaTarget target = jpaRepository.getByControllerId(controllerId);
+
+        jpaRepository.getAccessController().ifPresent(acm ->
+                acm.assertOperationAllowed(AccessController.Operation.UPDATE, target));
+
+        final JpaTargetType targetType = targetTypeRepository.getById(targetTypeId);
+        target.setTargetType(targetType);
+        return jpaRepository.save(target);
+    }
+
+    @Override
+    @Transactional
+    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
+    public Target unassignType(final String controllerId) {
+        final JpaTarget target = jpaRepository.getByControllerId(controllerId);
+        target.setTargetType(null);
+        return jpaRepository.save(target);
+    }
+
+    @Override
+    @Transactional
+    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
     public List<Target> assignTag(
             final Collection<String> controllerIds, final long targetTagId, final Consumer<Collection<String>> notFoundHandler) {
         return assignTag0(controllerIds, targetTagId, notFoundHandler);
@@ -312,18 +336,6 @@ public class JpaTargetManagement
     @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
     public List<Target> assignTag(final Collection<String> controllerIds, final long targetTagId) {
         return assignTag0(controllerIds, targetTagId, null);
-    }
-
-    private List<Target> assignTag0(
-            final Collection<String> controllerIds, final long targetTagId, final Consumer<Collection<String>> notFoundHandler) {
-        return updateTag(controllerIds, targetTagId, notFoundHandler, (tag, target) -> {
-            if (target.getTags().contains(tag)) {
-                return target;
-            } else {
-                target.addTag(tag);
-                return jpaRepository.save(target);
-            }
-        });
     }
 
     @Override
@@ -345,41 +357,6 @@ public class JpaTargetManagement
     @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
     public List<Target> unassignTag(final Collection<String> controllerIds, final long targetTagId) {
         return unassignTag0(controllerIds, targetTagId, null);
-    }
-
-    private List<Target> unassignTag0(
-            final Collection<String> controllerIds, final long targetTagId, final Consumer<Collection<String>> notFoundHandler) {
-        return updateTag(controllerIds, targetTagId, notFoundHandler, (tag, target) -> {
-            if (target.getTags().contains(tag)) {
-                target.removeTag(tag);
-                return jpaRepository.save(target);
-            } else {
-                return target;
-            }
-        });
-    }
-
-    @Override
-    @Transactional
-    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
-    public Target assignType(final String controllerId, final Long targetTypeId) {
-        final JpaTarget target = jpaRepository.getByControllerId(controllerId);
-
-        jpaRepository.getAccessController().ifPresent(acm ->
-                acm.assertOperationAllowed(AccessController.Operation.UPDATE, target));
-
-        final JpaTargetType targetType = targetTypeRepository.getById(targetTypeId);
-        target.setTargetType(targetType);
-        return jpaRepository.save(target);
-    }
-
-    @Override
-    @Transactional
-    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
-    public Target unassignType(final String controllerId) {
-        final JpaTarget target = jpaRepository.getByControllerId(controllerId);
-        target.setTargetType(null);
-        return jpaRepository.save(target);
     }
 
     @Override
@@ -409,94 +386,6 @@ public class JpaTargetManagement
         }
     }
 
-    private static boolean containsNegation(final String rsql) {
-        return rsql.contains("!=") || rsql.contains("=out=") || rsql.contains("=notlike=");
-    }
-
-    private void assignTargetGroupDirect(final String group, final String rsql) {
-        final Specification<JpaTarget> rsqlSpecification = QLSupport.getInstance().buildSpec(rsql, TargetFields.class);
-        final CriteriaBuilder cb = entityManager.getCriteriaBuilder();
-        final CriteriaUpdate<JpaTarget> update = cb.createCriteriaUpdate(JpaTarget.class);
-        final Root<JpaTarget> root = update.getRoot();
-        update.set("group", group);
-        update.where(rsqlSpecification.toPredicate(root, cb.createQuery(JpaTarget.class), cb));
-        entityManager.createQuery(update).executeUpdate();
-    }
-
-    private void assignTargetGroupOnChunks(final String group, final String rsql) {
-        final Specification<JpaTarget> spec = QLSupport.getInstance().buildSpec(rsql, TargetFields.class);
-        final CriteriaBuilder cb = entityManager.getCriteriaBuilder();
-        // SELECT Target IDs
-        final CriteriaQuery<Long> select = cb.createQuery(Long.class);
-        final Root<JpaTarget> root = select.from(JpaTarget.class);
-        select.select(root.get(AbstractJpaBaseEntity_.ID));
-        select.where(spec.toPredicate(root, select, cb));
-
-        List<Long> chunk;
-        int offset = 0;
-        do {
-            chunk = entityManager.createQuery(select)
-                    .setFirstResult(offset)
-                    .setMaxResults(assignTargetGroupChunkSize)
-                    .getResultList();
-
-            if (chunk.isEmpty()) {
-                break;
-            }
-            final CriteriaUpdate<JpaTarget> update = cb.createCriteriaUpdate(JpaTarget.class);
-            update.set("group", group);
-            update.where(update.getRoot().get(AbstractJpaBaseEntity_.ID).in(chunk));
-            entityManager.createQuery(update).executeUpdate();
-            offset += chunk.size();
-        } while (true);
-    }
-
-    // the UPDATE access rules (scopes) of the caller, empty if the caller is allowed to update all targets
-    private Optional<Specification<JpaTarget>> targetUpdateAccessRules() {
-        return jpaRepository.getAccessController().flatMap(ac -> ac.getAccessRules(AccessController.Operation.UPDATE));
-    }
-
-    /**
-     * Assigns the group to the targets matching the spec when the caller has scoped UPDATE target permissions. The bulk updates
-     * bypass the {@link TargetRepository} proxy, so the UPDATE access rules are applied here - only the targets the caller is
-     * allowed to update are assigned, the others are ignored. The new group is not checked against the scopes, so the caller
-     * could move targets out of the groups they manage (e.g. hand them over to another group).
-     * <p/>
-     * Done on chunks - the access rules may contain negations (NOT EXISTS sub-queries), which EclipseLink doesn't support
-     * in the UPDATE statement (see {@link #assignTargetGroupWithRsql}), so they are applied in the select of the ids only.
-     */
-    private void assignTargetGroupWithAccessRules(
-            final String group, final Specification<JpaTarget> targets, final Specification<JpaTarget> updateRules) {
-        final Specification<JpaTarget> updatable = targets.and(updateRules);
-
-        log.debug("Assigning group {} with access rules on chunks.", group);
-        final CriteriaBuilder cb = entityManager.getCriteriaBuilder();
-        long lastId = -1;
-        List<Long> chunk;
-        do {
-            final long afterId = lastId;
-            final CriteriaQuery<Long> select = cb.createQuery(Long.class);
-            final Root<JpaTarget> root = select.from(JpaTarget.class);
-            select.select(root.get(AbstractJpaBaseEntity_.ID))
-                    .where(cb.and(
-                            updatable.toPredicate(root, select, cb),
-                            cb.greaterThan(root.get(AbstractJpaBaseEntity_.ID), afterId)))
-                    .orderBy(cb.asc(root.get(AbstractJpaBaseEntity_.ID)));
-            // keyset paging - the update could change the matching of the already processed targets, so no offset paging
-            chunk = entityManager.createQuery(select).setMaxResults(assignTargetGroupChunkSize).getResultList();
-            if (chunk.isEmpty()) {
-                break;
-            }
-
-            final CriteriaUpdate<JpaTarget> update = cb.createCriteriaUpdate(JpaTarget.class);
-            update.set("group", group);
-            update.where(update.getRoot().get(AbstractJpaBaseEntity_.ID).in(chunk));
-            entityManager.createQuery(update).executeUpdate();
-
-            lastId = chunk.get(chunk.size() - 1);
-        } while (chunk.size() == assignTargetGroupChunkSize);
-    }
-
     @Override
     @Transactional
     @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
@@ -506,8 +395,12 @@ public class JpaTargetManagement
 
         final Optional<Specification<JpaTarget>> updateAccessRules = targetUpdateAccessRules();
         if (updateAccessRules.isPresent()) {
-            assignTargetGroupWithAccessRules(
-                    group, (targetRoot, query, cb) -> targetRoot.get(JpaTarget_.controllerId).in(controllerIds), updateAccessRules.get());
+            final Specification<JpaTarget> targets = (targetRoot, query, cb) -> targetRoot.get(JpaTarget_.controllerId).in(controllerIds);
+            // explicitly requested targets - unlike for the rsql, fail if any of them (the existing ones) is not updatable
+            if (countDirect(targets) != countDirect(targets.and(updateAccessRules.get()))) {
+                throw new InsufficientPermissionException("Operation 'UPDATE' is not allowed for all of the targets");
+            }
+            assignTargetGroupWithAccessRules(group, targets, updateAccessRules.get());
         } else {
             final CriteriaBuilder cb = entityManager.getCriteriaBuilder();
             CriteriaUpdate<JpaTarget> criteriaQuery = cb.createCriteriaUpdate(JpaTarget.class);
@@ -572,13 +465,13 @@ public class JpaTargetManagement
     }
 
     @Override
-    public Map<String, String> getMetadata(final String controllerId) {
-        return getMap(controllerId, JpaTarget_.metadata);
+    public String getMetadata(final String controllerId, final String key) {
+        return getMap(controllerId, JpaTarget_.metadata).get(key);
     }
 
     @Override
-    public String getMetadata(final String controllerId, final String key) {
-        return getMap(controllerId, JpaTarget_.metadata).get(key);
+    public Map<String, String> getMetadata(final String controllerId) {
+        return getMap(controllerId, JpaTarget_.metadata);
     }
 
     @Override
@@ -594,6 +487,133 @@ public class JpaTargetManagement
         }
 
         jpaRepository.save(target);
+    }
+
+    private static boolean containsNegation(final String rsql) {
+        return rsql.contains("!=") || rsql.contains("=out=") || rsql.contains("=notlike=");
+    }
+
+    private static Collection<String> notFound(final Collection<String> controllerIds, final List<JpaTarget> foundTargets) {
+        final Map<String, JpaTarget> foundTargetMap = foundTargets.stream()
+                .collect(Collectors.toMap(Target::getControllerId, Function.identity()));
+        return controllerIds.stream().filter(id -> !foundTargetMap.containsKey(id)).toList();
+    }
+
+    private List<Target> assignTag0(
+            final Collection<String> controllerIds, final long targetTagId, final Consumer<Collection<String>> notFoundHandler) {
+        return updateTag(controllerIds, targetTagId, notFoundHandler, (tag, target) -> {
+            if (target.getTags().contains(tag)) {
+                return target;
+            } else {
+                target.addTag(tag);
+                return jpaRepository.save(target);
+            }
+        });
+    }
+
+    private List<Target> unassignTag0(
+            final Collection<String> controllerIds, final long targetTagId, final Consumer<Collection<String>> notFoundHandler) {
+        return updateTag(controllerIds, targetTagId, notFoundHandler, (tag, target) -> {
+            if (target.getTags().contains(tag)) {
+                target.removeTag(tag);
+                return jpaRepository.save(target);
+            } else {
+                return target;
+            }
+        });
+    }
+
+    private void assignTargetGroupDirect(final String group, final String rsql) {
+        final Specification<JpaTarget> rsqlSpecification = QLSupport.getInstance().buildSpec(rsql, TargetFields.class);
+        final CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        final CriteriaUpdate<JpaTarget> update = cb.createCriteriaUpdate(JpaTarget.class);
+        final Root<JpaTarget> root = update.getRoot();
+        update.set("group", group);
+        update.where(rsqlSpecification.toPredicate(root, cb.createQuery(JpaTarget.class), cb));
+        entityManager.createQuery(update).executeUpdate();
+    }
+
+    private void assignTargetGroupOnChunks(final String group, final String rsql) {
+        final Specification<JpaTarget> spec = QLSupport.getInstance().buildSpec(rsql, TargetFields.class);
+        final CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        // SELECT Target IDs
+        final CriteriaQuery<Long> select = cb.createQuery(Long.class);
+        final Root<JpaTarget> root = select.from(JpaTarget.class);
+        select.select(root.get(AbstractJpaBaseEntity_.ID));
+        select.where(spec.toPredicate(root, select, cb));
+
+        List<Long> chunk;
+        int offset = 0;
+        do {
+            chunk = entityManager.createQuery(select)
+                    .setFirstResult(offset)
+                    .setMaxResults(assignTargetGroupChunkSize)
+                    .getResultList();
+
+            if (chunk.isEmpty()) {
+                break;
+            }
+            final CriteriaUpdate<JpaTarget> update = cb.createCriteriaUpdate(JpaTarget.class);
+            update.set("group", group);
+            update.where(update.getRoot().get(AbstractJpaBaseEntity_.ID).in(chunk));
+            entityManager.createQuery(update).executeUpdate();
+            offset += chunk.size();
+        } while (true);
+    }
+
+    // the UPDATE access rules (scopes) of the caller, empty if the caller is allowed to update all targets
+    private Optional<Specification<JpaTarget>> targetUpdateAccessRules() {
+        return jpaRepository.getAccessController().flatMap(ac -> ac.getAccessRules(AccessController.Operation.UPDATE));
+    }
+
+    // counts directly via the entity manager - no access rules applied, other than the ones in the spec
+    private long countDirect(final Specification<JpaTarget> spec) {
+        final CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        final CriteriaQuery<Long> query = cb.createQuery(Long.class);
+        final Root<JpaTarget> root = query.from(JpaTarget.class);
+        query.select(cb.count(root)).where(spec.toPredicate(root, query, cb));
+        return entityManager.createQuery(query).getSingleResult();
+    }
+
+    /**
+     * Assigns the group to the targets matching the spec when the caller has scoped UPDATE target permissions. The bulk updates
+     * bypass the {@link TargetRepository} proxy, so the UPDATE access rules are applied here - only the targets the caller is
+     * allowed to update are assigned, the others are ignored. The new group is not checked against the scopes, so the caller
+     * could move targets out of the groups they manage (e.g. hand them over to another group).
+     * <p/>
+     * Done on chunks - the access rules may contain negations (NOT EXISTS sub-queries), which EclipseLink doesn't support
+     * in the UPDATE statement (see {@link #assignTargetGroupWithRsql}), so they are applied in the select of the ids only.
+     */
+    private void assignTargetGroupWithAccessRules(
+            final String group, final Specification<JpaTarget> targets, final Specification<JpaTarget> updateRules) {
+        final Specification<JpaTarget> updatable = targets.and(updateRules);
+
+        log.debug("Assigning group {} with access rules on chunks.", group);
+        final CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        long lastId = -1;
+        List<Long> chunk;
+        do {
+            final long afterId = lastId;
+            final CriteriaQuery<Long> select = cb.createQuery(Long.class);
+            final Root<JpaTarget> root = select.from(JpaTarget.class);
+            select.select(root.get(AbstractJpaBaseEntity_.ID))
+                    .where(cb.and(
+                            updatable.toPredicate(root, select, cb),
+                            cb.greaterThan(root.get(AbstractJpaBaseEntity_.ID), afterId)))
+                    .orderBy(cb.asc(root.get(AbstractJpaBaseEntity_.ID)));
+            // keyset paging - the update could change the matching of the already processed targets, so no offset paging
+            chunk = entityManager.createQuery(select).setMaxResults(assignTargetGroupChunkSize).getResultList();
+            if (chunk.isEmpty()) {
+                break;
+            }
+
+            final CriteriaUpdate<JpaTarget> update = cb.createCriteriaUpdate(JpaTarget.class);
+            update.set("group", group);
+            update.where(update.getRoot().get(AbstractJpaBaseEntity_.ID).in(chunk));
+            entityManager.createQuery(update).executeUpdate();
+
+            lastId = chunk.get(chunk.size() - 1);
+        } while (chunk.size() == assignTargetGroupChunkSize);
     }
 
     private Map<String, String> getMap(final String controllerId, final MapAttribute<JpaTarget, String, String> mapAttribute) {
@@ -614,12 +634,6 @@ public class JpaTargetManagement
                 .getResultList()
                 .stream()
                 .collect(Collectors.toMap(entry -> (String) entry[0], entry -> (String) entry[1], (v1, v2) -> v1, LinkedHashMap::new));
-    }
-
-    private static Collection<String> notFound(final Collection<String> controllerIds, final List<JpaTarget> foundTargets) {
-        final Map<String, JpaTarget> foundTargetMap = foundTargets.stream()
-                .collect(Collectors.toMap(Target::getControllerId, Function.identity()));
-        return controllerIds.stream().filter(id -> !foundTargetMap.containsKey(id)).toList();
     }
 
     private void assertMetadataQuota(final Long targetId, final int requested) {
