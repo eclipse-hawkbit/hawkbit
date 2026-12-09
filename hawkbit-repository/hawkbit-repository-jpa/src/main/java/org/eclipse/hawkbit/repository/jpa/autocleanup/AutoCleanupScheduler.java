@@ -10,13 +10,14 @@
 package org.eclipse.hawkbit.repository.jpa.autocleanup;
 
 import static org.eclipse.hawkbit.context.AccessContext.asSystem;
+import static org.eclipse.hawkbit.context.AccessContext.asSystemAsTenant;
 import static org.eclipse.hawkbit.throttle.Throttle.withHighPriority;
 
 import java.util.List;
 import java.util.concurrent.locks.Lock;
 
 import lombok.extern.slf4j.Slf4j;
-import org.eclipse.hawkbit.repository.SystemManagement;
+import org.eclipse.hawkbit.tenancy.Tenants;
 import org.springframework.integration.support.locks.LockRegistry;
 import org.springframework.scheduling.annotation.Scheduled;
 
@@ -30,7 +31,6 @@ public class AutoCleanupScheduler {
     private static final String SEP = ".";
     private static final String PROP_AUTO_CLEANUP_INTERVAL = "${hawkbit.autocleanup.scheduler.fixedDelay:86400000}";
 
-    private final SystemManagement systemManagement;
     private final LockRegistry<? extends Lock> lockRegistry;
     private final List<CleanupTask> cleanupTasks;
 
@@ -38,13 +38,10 @@ public class AutoCleanupScheduler {
      * Constructs the cleanup schedulers and initializes it with a set of cleanup handlers.
      *
      * @param cleanupTasks A list of cleanup tasks.
-     * @param systemManagement Management APIs to invoke actions in a certain tenant context.
      * @param lockRegistry A registry for shared locks.
      */
     public AutoCleanupScheduler(
-            final List<CleanupTask> cleanupTasks,
-            final SystemManagement systemManagement, final LockRegistry<? extends Lock> lockRegistry) {
-        this.systemManagement = systemManagement;
+            final List<CleanupTask> cleanupTasks, final LockRegistry<? extends Lock> lockRegistry) {
         this.lockRegistry = lockRegistry;
         this.cleanupTasks = cleanupTasks;
     }
@@ -66,7 +63,7 @@ public class AutoCleanupScheduler {
      */
     @SuppressWarnings("squid:S3516")
     private Void executeAutoCleanup() {
-        systemManagement.forEachTenantAsSystem(tenant -> cleanupTasks.forEach(task -> {
+        Tenants.tenants().forEach(tenant -> asSystemAsTenant(tenant, () -> cleanupTasks.forEach(task -> {
             final Lock lock = lockRegistry.obtain(AUTO_CLEANUP + SEP + task.getId() + SEP + tenant);
             if (!lock.tryLock()) {
                 return;
@@ -78,7 +75,7 @@ public class AutoCleanupScheduler {
             } finally {
                 lock.unlock();
             }
-        }));
+        })));
         return null;
     }
 

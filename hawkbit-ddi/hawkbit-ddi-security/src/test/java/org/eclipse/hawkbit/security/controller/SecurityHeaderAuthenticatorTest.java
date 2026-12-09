@@ -15,13 +15,14 @@ import static org.eclipse.hawkbit.tenancy.configuration.TenantConfigurationPrope
 import static org.mockito.Mockito.when;
 
 import java.util.Locale;
+import java.util.Set;
 
 import org.eclipse.hawkbit.context.Principal;
-import org.eclipse.hawkbit.repository.SystemManagement;
 import org.eclipse.hawkbit.repository.TenantConfigurationManagement;
-import org.eclipse.hawkbit.repository.helper.SystemManagementHolder;
 import org.eclipse.hawkbit.repository.helper.TenantConfigHelper;
 import org.eclipse.hawkbit.repository.model.TenantConfigurationValue;
+import org.eclipse.hawkbit.tenancy.Tenants;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,6 +30,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Feature: Unit Tests - Security<br/>
@@ -63,16 +65,23 @@ class SecurityHeaderAuthenticatorTest {
 
     @Mock
     private TenantConfigurationManagement tenantConfigurationManagementMock;
-    @Mock
-    private SystemManagement systemManagementMock;
+
+    // the provider is global (static), so it is replaced only for the test and restored after it
+    private Tenants.Provider provider;
 
     @BeforeEach
     void before() {
         TenantConfigHelper.setTenantConfigurationManagement(tenantConfigurationManagementMock);
-        SystemManagementHolder.setInstance(systemManagementMock);
+        provider = (Tenants.Provider) ReflectionTestUtils.getField(Tenants.getInstance(), "provider");
+        Tenants.getInstance().setProvider(() -> Set.of("DEFAULT"));
         final DdiSecurityProperties.Rp rp = new DdiSecurityProperties.Rp();
         rp.setControllerIdHeader(CA_COMMON_NAME);
         authenticator = new SecurityHeaderAuthenticator(rp);
+    }
+
+    @AfterEach
+    void restoreProvider() {
+        Tenants.getInstance().setProvider(provider);
     }
 
     /**

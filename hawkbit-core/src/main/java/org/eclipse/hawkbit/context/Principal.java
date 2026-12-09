@@ -11,10 +11,10 @@ package org.eclipse.hawkbit.context;
 
 import java.io.Serial;
 import java.io.Serializable;
-import java.util.Locale;
 
 import lombok.Value;
 import lombok.experimental.NonFinal;
+import org.eclipse.hawkbit.tenancy.Tenants;
 
 /**
  * Represent an actor in the scope of the tenant
@@ -32,7 +32,7 @@ public class Principal implements Serializable {
 
     // Creates a principal, normalizing the tenant to upper case.
     public Principal(final String tenant, final String actor) {
-        this.tenant = tenant == null ? null : tenant.trim().toUpperCase(Locale.ROOT);
+        this.tenant = tenant == null ? null : Tenants.normalize(tenant);
         this.actor = actor;
     }
 }

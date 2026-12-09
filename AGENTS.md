@@ -120,7 +120,7 @@ CI (`.github/workflows/reusable_workflow_verify.yaml`) runs `license:check`, the
   you override it, and that breaks stored filters, rollouts and auto-assignments.
 - **Schema change:** add one Flyway script per DB (H2, MYSQL, POSTGRESQL) with the same version. See
   `hawkbit-repository/hawkbit-repository-jpa-flyway/README.md`.
-- **Schedulers** (rollout, auto-assign, auto-cleanup, tenant hard-delete) are off by default. They are enabled via
+- **Schedulers** (rollout, auto-assign, auto-cleanup) are off by default. They are enabled via
   `hawkbit.<name>.scheduler.enabled`, and only mgmt-server and the monolith set them.
 - **Monolith defaults:** RabbitMQ and DMF are off (`hawkbit.dmf.enabled=false`, Rabbit autoconfig excluded).
 - **DMF deployment model:** with DMF enabled, startup fails unless `hawkbit.dmf.deployment-model=DM_SERVER_FOR_ALL`.

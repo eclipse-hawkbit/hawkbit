@@ -17,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.eclipse.hawkbit.repository.SystemManagement;
 import org.eclipse.hawkbit.repository.event.EventPublisherHolder;
 import org.eclipse.hawkbit.tenancy.TenantAwareCacheManager.CacheEvictEvent;
+import org.eclipse.hawkbit.tenancy.Tenants;
 import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.TestContext;
 import org.springframework.test.context.TestExecutionListener;
@@ -32,15 +33,16 @@ public class CleanupTestExecutionListener extends AbstractTestExecutionListener 
     public void afterTestMethod(@NotNull final TestContext testContext) throws Exception {
         SecurityContextSwitch.asPrivileged(() -> {
             final ApplicationContext applicationContext = testContext.getApplicationContext();
-            clearTestRepository(applicationContext.getBean(SystemManagement.class));
+            // the beans of the test's context - the static Tenants could be bound to another (cached) context
+            clearTestRepository(applicationContext.getBean(SystemManagement.class), applicationContext.getBean(Tenants.Provider.class));
             return null;
         });
     }
 
-    private void clearTestRepository(final SystemManagement systemManagement) {
-        asSystem(() -> systemManagement.forEachTenantAsSystem(true, tenant -> {
+    private void clearTestRepository(final SystemManagement systemManagement, final Tenants.Provider tenantsProvider) {
+        asSystem(() -> tenantsProvider.tenants().forEach(tenant -> {
             try {
-                asSystem(() -> systemManagement.deleteTenant(tenant));
+                systemManagement.deleteTenant(tenant);
             } catch (final Exception e) {
                 log.error("Error while delete tenant", e);
             }

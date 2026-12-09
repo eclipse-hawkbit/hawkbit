@@ -79,6 +79,7 @@ import org.eclipse.hawkbit.rest.security.ClientAddress;
 import org.eclipse.hawkbit.rest.util.FileStreamingUtil;
 import org.eclipse.hawkbit.rest.util.HttpUtil;
 import org.eclipse.hawkbit.security.HawkbitSecurityProperties;
+import org.eclipse.hawkbit.tenancy.Tenants;
 import org.eclipse.hawkbit.utils.IpUtil;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
@@ -135,9 +136,8 @@ public class DdiRootController implements DdiRootControllerRestApi {
         this.skipArtifactAccessCheckTenants = skipArtifactAccessCheck || ObjectUtils.isEmpty(skipArtifactAccessCheckTenants)
                 ? Set.of()
                 : Arrays.stream(skipArtifactAccessCheckTenants.split(","))
-                        .map(String::trim)
-                        .map(String::toUpperCase)
-                        .filter(s -> !s.isEmpty())
+                        .filter(s -> !s.isBlank())
+                        .map(Tenants::normalize)
                         .collect(Collectors.toUnmodifiableSet());
     }
 
@@ -599,7 +599,7 @@ public class DdiRootController implements DdiRootControllerRestApi {
     }
 
     private boolean skipArtifactAccessCheck(final String tenant) {
-        return skipArtifactAccessCheck || skipArtifactAccessCheckTenants.contains(tenant.toUpperCase());
+        return skipArtifactAccessCheck || skipArtifactAccessCheckTenants.contains(Tenants.normalize(tenant));
     }
 
     private ActionStatus logDownload(final Action action) {

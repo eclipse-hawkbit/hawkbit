@@ -9,8 +9,6 @@
  */
 package org.eclipse.hawkbit.amqp;
 
-import static org.eclipse.hawkbit.context.AccessContext.asSystemAsTenant;
-
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -44,7 +42,6 @@ import org.eclipse.hawkbit.repository.RepositoryConstants;
 import org.eclipse.hawkbit.repository.UpdateMode;
 import org.eclipse.hawkbit.repository.exception.AssignmentQuotaExceededException;
 import org.eclipse.hawkbit.repository.exception.EntityAlreadyExistsException;
-import org.eclipse.hawkbit.repository.helper.SystemManagementHolder;
 import org.eclipse.hawkbit.repository.model.Action;
 import org.eclipse.hawkbit.repository.model.Action.ActionStatusCreate;
 import org.eclipse.hawkbit.repository.model.Action.ActionStatusCreate.ActionStatusCreateBuilder;
@@ -53,6 +50,7 @@ import org.eclipse.hawkbit.repository.model.ActionProperties;
 import org.eclipse.hawkbit.repository.model.DistributionSet;
 import org.eclipse.hawkbit.repository.model.SoftwareModule;
 import org.eclipse.hawkbit.repository.model.Target;
+import org.eclipse.hawkbit.tenancy.Tenants;
 import org.eclipse.hawkbit.utils.IpUtil;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Message;
@@ -131,17 +129,11 @@ public class AmqpMessageHandlerService extends BaseAmqpService {
         if (ObjectUtils.isEmpty(type) || ObjectUtils.isEmpty(tenant)) {
             throw new AmqpRejectAndDontRequeueException("Invalid message! tenant and type header are mandatory!");
         }
-        if (Boolean.TRUE.equals(asSystemAsTenant(tenant, () -> { // return if soft deleted
-            if (SystemManagementHolder.getInstance().isTenantSoftDeleted()) {
-                log.warn("Soft deleted tenant access attempted via DMF");
-                return Boolean.TRUE;
-            } else {
-                return Boolean.FALSE;
-            }
-        }))) {
-            throw new AmqpRejectAndDontRequeueException(String.format("Tenant %s is soft deleted!", tenant));
+        // checked before any message type handling - so PING is rejected too
+        if (!Tenants.exists(tenant)) {
+            log.warn("Not existing tenant access attempted via DMF");
+            throw new AmqpRejectAndDontRequeueException(String.format("Tenant %s doesn't exist!", tenant));
         }
-
         final SecurityContext oldContext = SecurityContextHolder.getContext();
         try {
             final MessageType messageType = MessageType.valueOf(type);

@@ -32,7 +32,7 @@ class RolloutExecutionTest extends AbstractAccessControllerManagementTest {
 
     @Test
     void verifyOnlyUpdatableTargetsArePartOfRolloutExecutedByScheduler() {
-        verify(new RolloutScheduler(rolloutHandler, systemManagement, 1, Optional.empty())::runningRolloutScheduler);
+        verify(new RolloutScheduler(rolloutHandler, 1, Optional.empty())::runningRolloutScheduler);
     }
 
     @Test

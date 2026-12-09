@@ -110,7 +110,6 @@ the monolith do in their default configuration):
 - `hawkbit.autoassign.scheduler.enabled`
 - `hawkbit.rollout.scheduler.enabled`
 - `hawkbit.autocleanup.scheduler.enabled`
-- `hawkbit.tenant.hard-delete.scheduler.enabled`
 
 All enabled schedulers run on every node they are enabled on.
 

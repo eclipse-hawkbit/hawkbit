@@ -34,6 +34,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Ticker;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.hawkbit.context.RequestedTenant;
+import org.eclipse.hawkbit.tenancy.Tenants;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -329,7 +330,7 @@ public class DosFilter extends OncePerRequestFilter {
     // the tenant of a DDI request (from the path, not authenticated), null if not a DDI request or invalid
     private static String tenant(final HttpServletRequest request) {
         final String tenant = TenantResolverFilter.tenant(request, TenantResolverFilter.DDI_PATH);
-        return RequestedTenant.isValidTenant(tenant) ? tenant : null;
+        return Tenants.isValid(tenant) ? tenant : null;
     }
 
     // the hops nearest to the client IP - IP literals (see ForwardedResolver), so safe to log

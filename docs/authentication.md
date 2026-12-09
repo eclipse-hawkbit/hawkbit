@@ -34,11 +34,9 @@ DMF clients to leverage the feature or can it be manually retrieved per target
 by **Management UI** or in the **Management UI** in the target details.
 
 Note: needs to be enabled in your hawkBit installation
-(
-See [DdiSecurityProperties](https://github.com/eclipse-hawkbit/hawkbit/blob/master/hawkbit-ddi/hawkbit-ddi-security/src/main/java/org/eclipse/hawkbit/security/controller/DdiSecurityProperties.java)
+(See [DdiSecurityProperties](https://github.com/eclipse-hawkbit/hawkbit/blob/master/hawkbit-ddi/hawkbit-ddi-security/src/main/java/org/eclipse/hawkbit/security/controller/DdiSecurityProperties.java)
 for system-wide enablement) **and** in the tenant configuration
-(
-set [TenantConfigurationProperties](https://github.com/eclipse-hawkbit/hawkbit/blob/master/hawkbit-repository/hawkbit-repository-api/src/main/java/org/eclipse/hawkbit/tenancy/configuration/TenantConfigurationProperties.java)
+(set [TenantConfigurationProperties](https://github.com/eclipse-hawkbit/hawkbit/blob/master/hawkbit-repository/hawkbit-repository-api/src/main/java/org/eclipse/hawkbit/tenancy/configuration/TenantConfigurationProperties.java)
 #TenantConfigurationKey.AUTHENTICATION_MODE_TARGET_SECURITY_TOKEN_ENABLED, _authentication.targettoken.enabled_ to
 true). That allows both the
 operator and the individual customer (if run in a multi-tenant setup) to enable this access method.
@@ -60,11 +58,9 @@ Authorization: GatewayToken 3nkswAZhX81oDtktq0FF9Pn0Tc0UGXPW
 ```
 
 Note: needs to be enabled in your hawkBit installation
-(
-See [DdiSecurityProperties](https://github.com/eclipse-hawkbit/hawkbit/blob/master/hawkbit-ddi/hawkbit-ddi-security/src/main/java/org/eclipse/hawkbit/security/controller/DdiSecurityProperties.java)
+(See [DdiSecurityProperties](https://github.com/eclipse-hawkbit/hawkbit/blob/master/hawkbit-ddi/hawkbit-ddi-security/src/main/java/org/eclipse/hawkbit/security/controller/DdiSecurityProperties.java)
 for system-wide enablement) **and** in the tenant configuration
-(
-set [TenantConfigurationProperties](https://github.com/eclipse-hawkbit/hawkbit/blob/master/hawkbit-repository/hawkbit-repository-api/src/main/java/org/eclipse/hawkbit/tenancy/configuration/TenantConfigurationProperties.java)
+(set [TenantConfigurationProperties](https://github.com/eclipse-hawkbit/hawkbit/blob/master/hawkbit-repository/hawkbit-repository-api/src/main/java/org/eclipse/hawkbit/tenancy/configuration/TenantConfigurationProperties.java)
 #TenantConfigurationKey.AUTHENTICATION_MODE_GATEWAY_SECURITY_TOKEN_ENABLED, _authentication.gatewaytoken.enabled_ to
 true). That allows both the
 operator and the individual customer (if run in a multi-tenant setup) to enable this access method.
@@ -147,8 +143,8 @@ different trusted CAs this example won't work.
    [Throttling](throttling.md#client-ip)). If you're deploying hawkBit as a Docker container, add such configurations as
    environmental values in the docker-compose.yml file.
 
-   Don't set `server.forward-headers-strategy=NATIVE` (recommended by older versions of this guide) - it switches hawkBit
-   to the legacy mode, where the forwarded headers are not processed by hawkBit.
+   Don't set `server.forward-headers-strategy=NATIVE` (recommended by older versions of this guide) - it switches
+   hawkBit to the legacy mode, where the forwarded headers are not processed by hawkBit.
 
 2. In Hawkbit's UI section, under system configuration, make sure to select *Allow targets to authenticate via a
    certificate authenticated by a reverse proxy* and input the fixed issuer hash as "Hawkbit". This can be whenever you
@@ -343,7 +339,8 @@ URI unreserved chars (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`), not encoded, and
 - the authenticated user must belong to the tenant, otherwise (or for an invalid tenant) the response is
   `401 Unauthorized`
 - a global, not tenant scoped, user (e.g. `spring.security.user`) acts in the tenant only if
-  `hawkbit.server.security.tenant-resolver.global-user-requested-tenant=true`. The tenant must exist.
+  `hawkbit.server.security.tenant-resolver.global-user-requested-tenant=true`
+- a request for a not existing tenant is `401 Unauthorized` (by default all tenants exist)
 
 Note: Management API is still accessible at `/rest/**` but this is deprecated (since 1.2.1) in favor of
 `/{tenant}/rest/**` and will be removed. In this case the tenant is the one of the authenticated user (e.g. from the
