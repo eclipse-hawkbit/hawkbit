@@ -10,6 +10,7 @@
 package org.eclipse.hawkbit.mcp.server.config;
 
 import java.time.Duration;
+import java.util.Locale;
 
 import jakarta.validation.constraints.NotBlank;
 
@@ -133,14 +134,27 @@ public class HawkbitMcpProperties {
         private EntityConfig targetFilters = new EntityConfig();
 
         /**
-         * Check if an operation is enabled globally.
+         * Check if an operation is enabled for an entity: the per-entity setting, if set, overrides the global one.
+         *
+         * @param operation operation name, case-insensitive, '_' and '-' are equivalent (e.g. {@code DELETE_BATCH})
+         * @param entity per-entity configuration, may be {@code null} (then only the global setting applies)
+         * @return {@code true} if the operation is enabled
+         */
+        public boolean isOperationEnabled(final String operation, final EntityConfig entity) {
+            final Boolean entitySetting = entity == null ? null : entity.getOperationEnabled(operation);
+            return entitySetting != null ? entitySetting : isGlobalOperationEnabled(operation);
+        }
+
+        /**
+         * Check if an operation is enabled globally. Batch delete is a delete, so it is governed by the global
+         * {@code delete-enabled}.
          */
         public boolean isGlobalOperationEnabled(final String operation) {
-            return switch (operation.toLowerCase()) {
+            return switch (normalize(operation)) {
                 case OP_LIST -> listEnabled;
                 case OP_CREATE -> createEnabled;
                 case OP_UPDATE -> updateEnabled;
-                case OP_DELETE -> deleteEnabled;
+                case OP_DELETE, OP_DELETE_BATCH -> deleteEnabled;
                 default -> true;
             };
         }
@@ -158,10 +172,12 @@ public class HawkbitMcpProperties {
         private Boolean deleteEnabled;
 
         /**
-         * Get the enabled state for an operation, or null if not set (use global).
+         * Get the enabled state for an operation, or {@code null} if not set (use global).
+         *
+         * @param operation operation name, case-insensitive, '_' and '-' are equivalent
          */
         public Boolean getOperationEnabled(final String operation) {
-            return switch (operation.toLowerCase()) {
+            return switch (normalize(operation)) {
                 case OP_LIST -> listEnabled;
                 case OP_CREATE -> createEnabled;
                 case OP_UPDATE -> updateEnabled;
@@ -178,14 +194,14 @@ public class HawkbitMcpProperties {
     @EqualsAndHashCode(callSuper = true)
     public static class RolloutConfig extends EntityConfig {
 
-        private Boolean startEnabled = true;
-        private Boolean pauseEnabled = true;
-        private Boolean stopEnabled = true;
-        private Boolean resumeEnabled = true;
-        private Boolean approveEnabled = true;
-        private Boolean denyEnabled = true;
-        private Boolean retryEnabled = true;
-        private Boolean triggerNextGroupEnabled = true;
+        private Boolean startEnabled;
+        private Boolean pauseEnabled;
+        private Boolean stopEnabled;
+        private Boolean resumeEnabled;
+        private Boolean approveEnabled;
+        private Boolean denyEnabled;
+        private Boolean retryEnabled;
+        private Boolean triggerNextGroupEnabled;
 
         @Override
         public Boolean getOperationEnabled(final String operation) {
@@ -193,7 +209,7 @@ public class HawkbitMcpProperties {
             if (baseResult != null) {
                 return baseResult;
             }
-            return switch (operation.toLowerCase().replace("_", "-")) {
+            return switch (normalize(operation)) {
                 case "start" -> startEnabled;
                 case "pause" -> pauseEnabled;
                 case "stop" -> stopEnabled;
@@ -208,25 +224,27 @@ public class HawkbitMcpProperties {
     }
 
     /**
-     * Action-specific operation configuration.
+     * Action-specific operation configuration. {@code deleteEnabled} and {@code deleteBatchEnabled} are independent;
+     * each falls back to the global {@code delete-enabled} when not set. Create and update are not supported.
      */
     @Data
-    public static class ActionConfig {
+    @EqualsAndHashCode(callSuper = true)
+    public static class ActionConfig extends EntityConfig {
 
-        private Boolean listEnabled;
-        private Boolean deleteEnabled;
-        private Boolean deleteBatchEnabled = true;
+        private Boolean deleteBatchEnabled;
 
-        /**
-         * Get the enabled state for an operation, or null if not set (use global).
-         */
+        @Override
         public Boolean getOperationEnabled(final String operation) {
-            return switch (operation.toLowerCase().replace("_", "-")) {
-                case OP_LIST -> listEnabled;
-                case OP_DELETE -> deleteEnabled;
+            return switch (normalize(operation)) {
+                case OP_CREATE, OP_UPDATE -> throw new IllegalArgumentException(
+                        "Operation " + operation.toUpperCase(Locale.ROOT) + " is not supported for actions");
                 case OP_DELETE_BATCH -> deleteBatchEnabled;
-                default -> null;
+                default -> super.getOperationEnabled(operation);
             };
         }
+    }
+
+    private static String normalize(final String operation) {
+        return operation.toLowerCase(Locale.ROOT).replace('_', '-');
     }
 }

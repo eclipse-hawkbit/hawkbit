@@ -78,6 +78,8 @@ public class HawkbitMcpToolProvider {
     private static final String DISTRIBUTION_SETS = "distributionSets";
     private static final String TARGETS = "targets";
     private static final String TARGET_FILTERS = "targetFilters";
+    private static final String ROLLOUTS = "rollouts";
+    private static final String ACTIONS = "actions";
 
     private static final String BODY_IS_REQUIRED_FOR_UPDATE_OPERATION = "body is required for UPDATE operation";
     private static final String BODY_IS_REQUIRED_FOR_CREATE_OPERATION = "body is required for CREATE operation";
@@ -291,14 +293,14 @@ public class HawkbitMcpToolProvider {
         final MgmtRolloutRestApi api = hawkbitClient.mgmtService(MgmtRolloutRestApi.class, dummyTenant);
 
         if (request instanceof RolloutRequest.Create(MgmtRolloutRestRequestBodyPost body)) {
-            validateRolloutOperation(OP_CREATE);
+            validateOperation(OP_CREATE, ROLLOUTS);
             if (body == null) {
                 return OperationResponse.failure(OP_CREATE, BODY_IS_REQUIRED_FOR_CREATE_OPERATION);
             }
             final ResponseEntity<MgmtRolloutResponseBody> response = api.create(body);
             return OperationResponse.success(OP_CREATE, "Rollout created successfully", response.getBody());
         } else if (request instanceof RolloutRequest.Update(Long rolloutId, MgmtRolloutRestRequestBodyPut body)) {
-            validateRolloutOperation("update");
+            validateOperation(OP_UPDATE, ROLLOUTS);
             if (rolloutId == null) {
                 return OperationResponse.failure(OP_UPDATE, "rolloutId is required for UPDATE operation");
             }
@@ -308,63 +310,63 @@ public class HawkbitMcpToolProvider {
             final ResponseEntity<MgmtRolloutResponseBody> response = api.update(rolloutId, body);
             return OperationResponse.success(OP_UPDATE, "Rollout updated successfully", response.getBody());
         } else if (request instanceof RolloutRequest.Delete(Long rolloutId)) {
-            validateRolloutOperation(OP_DELETE);
+            validateOperation(OP_DELETE, ROLLOUTS);
             if (rolloutId == null) {
                 return OperationResponse.failure(OP_DELETE, "rolloutId is required for DELETE operation");
             }
             api.delete(rolloutId);
             return OperationResponse.success(OP_DELETE, "Rollout deleted successfully");
         } else if (request instanceof RolloutRequest.Start(Long rolloutId)) {
-            validateRolloutOperation("start");
+            validateOperation(OP_START, ROLLOUTS);
             if (rolloutId == null) {
                 return OperationResponse.failure(OP_START, "rolloutId is required for START operation");
             }
             api.start(rolloutId);
             return OperationResponse.success(OP_START, "Rollout started successfully");
         } else if (request instanceof RolloutRequest.Pause(Long rolloutId)) {
-            validateRolloutOperation("pause");
+            validateOperation(OP_PAUSE, ROLLOUTS);
             if (rolloutId == null) {
                 return OperationResponse.failure(OP_PAUSE, "rolloutId is required for PAUSE operation");
             }
             api.pause(rolloutId);
             return OperationResponse.success(OP_PAUSE, "Rollout paused successfully");
         } else if (request instanceof RolloutRequest.Stop(Long rolloutId)) {
-            validateRolloutOperation("stop");
+            validateOperation(OP_STOP, ROLLOUTS);
             if (rolloutId == null) {
                 return OperationResponse.failure(OP_STOP, "rolloutId is required for STOP operation");
             }
             api.stop(rolloutId);
             return OperationResponse.success(OP_STOP, "Rollout stopped successfully");
         } else if (request instanceof RolloutRequest.Resume(Long rolloutId)) {
-            validateRolloutOperation("resume");
+            validateOperation(OP_RESUME, ROLLOUTS);
             if (rolloutId == null) {
                 return OperationResponse.failure(OP_RESUME, "rolloutId is required for RESUME operation");
             }
             api.resume(rolloutId);
             return OperationResponse.success(OP_RESUME, "Rollout resumed successfully");
         } else if (request instanceof RolloutRequest.Approve(Long rolloutId, String remark)) {
-            validateRolloutOperation("approve");
+            validateOperation(OP_APPROVE, ROLLOUTS);
             if (rolloutId == null) {
                 return OperationResponse.failure(OP_APPROVE, "rolloutId is required for APPROVE operation");
             }
             api.approve(rolloutId, remark);
             return OperationResponse.success(OP_APPROVE, "Rollout approved successfully");
         } else if (request instanceof RolloutRequest.Deny(Long rolloutId, String remark)) {
-            validateRolloutOperation("deny");
+            validateOperation(OP_DENY, ROLLOUTS);
             if (rolloutId == null) {
                 return OperationResponse.failure(OP_DENY, "rolloutId is required for DENY operation");
             }
             api.deny(rolloutId, remark);
             return OperationResponse.success(OP_DENY, "Rollout denied successfully");
         } else if (request instanceof RolloutRequest.Retry(Long rolloutId)) {
-            validateRolloutOperation("retry");
+            validateOperation(OP_RETRY, ROLLOUTS);
             if (rolloutId == null) {
                 return OperationResponse.failure(OP_RETRY, "rolloutId is required for RETRY operation");
             }
             final ResponseEntity<MgmtRolloutResponseBody> response = api.retryRollout(rolloutId);
             return OperationResponse.success(OP_RETRY, "Rollout retry created successfully", response.getBody());
         } else if (request instanceof RolloutRequest.TriggerNextGroup(Long rolloutId)) {
-            validateRolloutOperation("trigger-next-group");
+            validateOperation(OP_TRIGGER_NEXT_GROUP, ROLLOUTS);
             if (rolloutId == null) {
                 return OperationResponse.failure(OP_TRIGGER_NEXT_GROUP, "rolloutId is required for TRIGGER_NEXT_GROUP operation");
             }
@@ -443,14 +445,14 @@ public class HawkbitMcpToolProvider {
         final MgmtActionRestApi api = hawkbitClient.mgmtService(MgmtActionRestApi.class, dummyTenant);
 
         if (request instanceof ActionRequest.Delete(Long actionId)) {
-            validateActionOperation(OP_DELETE);
+            validateOperation(OP_DELETE, ACTIONS);
             if (actionId == null) {
                 return OperationResponse.failure(OP_DELETE, "actionId is required for DELETE operation");
             }
             api.deleteAction(actionId);
             return OperationResponse.success(OP_DELETE, "Action deleted successfully");
         } else if (request instanceof ActionRequest.DeleteBatch(List<Long> actionIds, String rsql)) {
-            validateActionOperation("delete-batch");
+            validateOperation(OP_DELETE_BATCH, ACTIONS);
             if ((actionIds == null || actionIds.isEmpty()) && (rsql == null || rsql.isBlank())) {
                 return OperationResponse.failure(OP_DELETE_BATCH, "Either actionIds or rsql is required for DELETE_BATCH operation");
             }
@@ -561,68 +563,18 @@ public class HawkbitMcpToolProvider {
     }
 
     private void validateOperation(final String operation, final String entity) {
-        if (!isOperationEnabled(operation, entity)) {
+        if (!properties.getOperations().isOperationEnabled(operation, getEntityConfig(entity))) {
             throw new IllegalArgumentException(
                     "Operation " + operation.toUpperCase() + " is not enabled for " + entity + ". Check hawkbit.mcp.operations configuration.");
         }
-    }
-
-    private void validateRolloutOperation(final String operation) {
-        final HawkbitMcpProperties.RolloutConfig config = properties.getOperations().getRollouts();
-        final Boolean entitySetting = config.getOperationEnabled(operation);
-
-        // For standard CRUD ops, check global fallback
-        if (entitySetting == null) {
-            if (!properties.getOperations().isGlobalOperationEnabled(operation)) {
-                throw new IllegalArgumentException(
-                        "Operation " + operation
-                                .toUpperCase() + " is not enabled for rollouts. " + "Check hawkbit.mcp.operations configuration.");
-            }
-            return;
-        }
-
-        if (!entitySetting) {
-            throw new IllegalArgumentException(
-                    "Operation " + operation.toUpperCase() + " is not enabled for rollouts. " + "Check hawkbit.mcp.operations configuration.");
-        }
-    }
-
-    private void validateActionOperation(final String operation) {
-        final HawkbitMcpProperties.ActionConfig config = properties.getOperations().getActions();
-        final Boolean entitySetting = config.getOperationEnabled(operation);
-
-        if (entitySetting == null) {
-            if (operation.equals("delete") && !properties.getOperations().isGlobalOperationEnabled(OP_DELETE)) {
-                throw new IllegalArgumentException(
-                        "Operation " + operation
-                                .toUpperCase() + " is not enabled for actions. " + "Check hawkbit.mcp.operations configuration.");
-            }
-            return;
-        }
-
-        if (!entitySetting) {
-            throw new IllegalArgumentException(
-                    "Operation " + operation.toUpperCase() + " is not enabled for actions. " + "Check hawkbit.mcp.operations configuration.");
-        }
-    }
-
-    private boolean isOperationEnabled(final String operation, final String entity) {
-        final HawkbitMcpProperties.Operations ops = properties.getOperations();
-        final HawkbitMcpProperties.EntityConfig entityConfig = getEntityConfig(entity);
-
-        final Boolean entitySetting = entityConfig != null ? entityConfig.getOperationEnabled(operation) : null;
-        if (entitySetting != null) {
-            return entitySetting;
-        }
-
-        return ops.isGlobalOperationEnabled(operation);
     }
 
     private HawkbitMcpProperties.EntityConfig getEntityConfig(final String entity) {
         final HawkbitMcpProperties.Operations ops = properties.getOperations();
         return switch (entity.toLowerCase()) {
             case TARGETS -> ops.getTargets();
-            case "rollouts" -> ops.getRollouts();
+            case ROLLOUTS -> ops.getRollouts();
+            case ACTIONS -> ops.getActions();
             case "distributionsets" -> ops.getDistributionSets();
             case "softwaremodules" -> ops.getSoftwareModules();
             case "targetfilters" -> ops.getTargetFilters();
