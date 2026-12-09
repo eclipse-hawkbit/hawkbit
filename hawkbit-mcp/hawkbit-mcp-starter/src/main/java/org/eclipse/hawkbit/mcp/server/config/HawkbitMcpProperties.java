@@ -140,7 +140,7 @@ public class HawkbitMcpProperties {
          * @param entity per-entity configuration, may be {@code null} (then only the global setting applies)
          * @return {@code true} if the operation is enabled
          */
-        public boolean isOperationEnabled(final String operation, final OperationToggles entity) {
+        public boolean isOperationEnabled(final String operation, final EntityConfig entity) {
             final Boolean entitySetting = entity == null ? null : entity.getOperationEnabled(operation);
             return entitySetting != null ? entitySetting : isGlobalOperationEnabled(operation);
         }
@@ -161,30 +161,21 @@ public class HawkbitMcpProperties {
     }
 
     /**
-     * Per-entity operation switches.
-     */
-    public interface OperationToggles {
-
-        /**
-         * Get the enabled state for an operation, or {@code null} if not set (use global).
-         *
-         * @param operation operation name, case-insensitive, '_' and '-' are equivalent
-         */
-        Boolean getOperationEnabled(String operation);
-    }
-
-    /**
      * Per-entity operation configuration.
      */
     @Data
-    public static class EntityConfig implements OperationToggles {
+    public static class EntityConfig {
 
         private Boolean listEnabled;
         private Boolean createEnabled;
         private Boolean updateEnabled;
         private Boolean deleteEnabled;
 
-        @Override
+        /**
+         * Get the enabled state for an operation, or {@code null} if not set (use global).
+         *
+         * @param operation operation name, case-insensitive, '_' and '-' are equivalent
+         */
         public Boolean getOperationEnabled(final String operation) {
             return switch (normalize(operation)) {
                 case OP_LIST -> listEnabled;
@@ -203,14 +194,14 @@ public class HawkbitMcpProperties {
     @EqualsAndHashCode(callSuper = true)
     public static class RolloutConfig extends EntityConfig {
 
-        private Boolean startEnabled = true;
-        private Boolean pauseEnabled = true;
-        private Boolean stopEnabled = true;
-        private Boolean resumeEnabled = true;
-        private Boolean approveEnabled = true;
-        private Boolean denyEnabled = true;
-        private Boolean retryEnabled = true;
-        private Boolean triggerNextGroupEnabled = true;
+        private Boolean startEnabled;
+        private Boolean pauseEnabled;
+        private Boolean stopEnabled;
+        private Boolean resumeEnabled;
+        private Boolean approveEnabled;
+        private Boolean denyEnabled;
+        private Boolean retryEnabled;
+        private Boolean triggerNextGroupEnabled;
 
         @Override
         public Boolean getOperationEnabled(final String operation) {
@@ -233,23 +224,22 @@ public class HawkbitMcpProperties {
     }
 
     /**
-     * Action-specific operation configuration. {@code deleteBatchEnabled} not set means fall back to
-     * {@code deleteEnabled}, and then to the global {@code delete-enabled}.
+     * Action-specific operation configuration. {@code deleteEnabled} and {@code deleteBatchEnabled} are independent;
+     * each falls back to the global {@code delete-enabled} when not set. Create and update are not supported.
      */
     @Data
-    public static class ActionConfig implements OperationToggles {
+    @EqualsAndHashCode(callSuper = true)
+    public static class ActionConfig extends EntityConfig {
 
-        private Boolean listEnabled;
-        private Boolean deleteEnabled;
         private Boolean deleteBatchEnabled;
 
         @Override
         public Boolean getOperationEnabled(final String operation) {
             return switch (normalize(operation)) {
-                case OP_LIST -> listEnabled;
-                case OP_DELETE -> deleteEnabled;
-                case OP_DELETE_BATCH -> deleteBatchEnabled != null ? deleteBatchEnabled : deleteEnabled;
-                default -> null;
+                case OP_CREATE, OP_UPDATE -> throw new IllegalArgumentException(
+                        "Operation " + operation.toUpperCase(Locale.ROOT) + " is not supported for actions");
+                case OP_DELETE_BATCH -> deleteBatchEnabled;
+                default -> super.getOperationEnabled(operation);
             };
         }
     }

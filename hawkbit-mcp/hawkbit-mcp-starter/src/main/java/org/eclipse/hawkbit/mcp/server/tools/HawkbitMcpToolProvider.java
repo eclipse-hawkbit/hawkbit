@@ -563,17 +563,13 @@ public class HawkbitMcpToolProvider {
     }
 
     private void validateOperation(final String operation, final String entity) {
-        if (!isOperationEnabled(operation, entity)) {
+        if (!properties.getOperations().isOperationEnabled(operation, getEntityConfig(entity))) {
             throw new IllegalArgumentException(
                     "Operation " + operation.toUpperCase() + " is not enabled for " + entity + ". Check hawkbit.mcp.operations configuration.");
         }
     }
 
-    private boolean isOperationEnabled(final String operation, final String entity) {
-        return properties.getOperations().isOperationEnabled(operation, getEntityConfig(entity));
-    }
-
-    private HawkbitMcpProperties.OperationToggles getEntityConfig(final String entity) {
+    private HawkbitMcpProperties.EntityConfig getEntityConfig(final String entity) {
         final HawkbitMcpProperties.Operations ops = properties.getOperations();
         return switch (entity.toLowerCase()) {
             case TARGETS -> ops.getTargets();
