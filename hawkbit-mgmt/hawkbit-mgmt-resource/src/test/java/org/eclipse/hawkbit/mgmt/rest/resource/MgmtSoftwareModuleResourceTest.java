@@ -30,18 +30,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.jayway.jsonpath.JsonPath;
 import org.apache.commons.io.IOUtils;
 import org.eclipse.hawkbit.artifact.exception.ArtifactBinaryNotFoundException;
+import org.eclipse.hawkbit.artifact.exception.ArtifactUploadFailedException;
 import org.eclipse.hawkbit.artifact.exception.FileSizeQuotaExceededException;
 import org.eclipse.hawkbit.artifact.exception.StorageQuotaExceededException;
 import org.eclipse.hawkbit.artifact.model.ArtifactStream;
 import org.eclipse.hawkbit.auth.SpRole;
+import org.eclipse.hawkbit.context.AccessContext;
 import org.eclipse.hawkbit.exception.SpServerError;
 import org.eclipse.hawkbit.mgmt.json.model.artifact.MgmtArtifact;
 import org.eclipse.hawkbit.mgmt.json.model.softwaremodule.MgmtSoftwareModule;
@@ -74,12 +79,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.hateoas.MediaTypes;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.Assert;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -410,6 +418,84 @@ class MgmtSoftwareModuleResourceTest extends AbstractManagementApiIntegrationTes
                 .hasToString("http://localhost/rest/v1/softwaremodules/" + sm.getId() + "/artifacts/" + artId + "/download");
 
         assertArtifact(sm, random);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void uploadArtifactPreservesContentAfterTransactionRetry(final boolean removeBinaryAfterRollback) throws Exception {
+        final SoftwareModule sm = testdataFactory.createSoftwareModuleOs();
+        final byte[] payload = randomBytes(1024);
+        final MockMultipartFile file = multipartFileWithCommitFailure(
+                "firmware.bin", payload, new OptimisticLockingFailureException("Test commit conflict"), () -> {
+                    if (removeBinaryAfterRollback) {
+                        artifactStorage.deleteBySha1(AccessContext.tenant(), HashGeneratorUtils.generateSHA1(payload));
+                    }
+                });
+
+        final MvcResult upload = mvc.perform(multipart("/rest/v1/softwaremodules/{smId}/artifacts", sm.getId()).file(file))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.size", equalTo(payload.length)))
+                .andExpect(jsonPath("$.hashes.sha256", equalTo(HashGeneratorUtils.generateSHA256(payload))))
+                .andReturn();
+
+        final MgmtArtifact artifact = ResourceUtility.convertArtifactResponse(upload.getResponse().getContentAsString());
+        mvc.perform(get("/rest/v1/softwaremodules/{smId}/artifacts/{id}/download", sm.getId(), artifact.getId()))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(payload));
+    }
+
+    @Test
+    void failedArtifactUploadPreservesAnExistingArtifactWithTheSameContent() throws Exception {
+        final SoftwareModule sm = testdataFactory.createSoftwareModuleOs();
+        final byte[] payload = randomBytes(1024);
+        final MockMultipartFile original = new MockMultipartFile("file", "original.bin", null, payload);
+        final MvcResult upload = mvc.perform(multipart("/rest/v1/softwaremodules/{smId}/artifacts", sm.getId()).file(original))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        final MockMultipartFile failing = multipartFileWithCommitFailure(
+                "copy.bin", payload, new ArtifactUploadFailedException(new IOException("Test commit failure")), () -> {});
+        mvc.perform(multipart("/rest/v1/softwaremodules/{smId}/artifacts", sm.getId()).file(failing))
+                .andExpect(status().isInternalServerError());
+
+        final MgmtArtifact originalArtifact = ResourceUtility.convertArtifactResponse(upload.getResponse().getContentAsString());
+        mvc.perform(get("/rest/v1/softwaremodules/{smId}/artifacts/{id}/download", sm.getId(), originalArtifact.getId()))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(payload));
+        mvc.perform(multipart("/rest/v1/softwaremodules/{smId}/artifacts", sm.getId())
+                        .file(new MockMultipartFile("file", "copy.bin", null, payload)))
+                .andExpect(status().isCreated());
+    }
+
+    private static MockMultipartFile multipartFileWithCommitFailure(
+            final String filename, final byte[] payload, final RuntimeException failure, final Runnable afterRollback) {
+        final AtomicBoolean registered = new AtomicBoolean();
+        return new MockMultipartFile("file", filename, null, payload) {
+            @Override
+            public InputStream getInputStream() throws IOException {
+                return new FilterInputStream(super.getInputStream()) {
+                    @Override
+                    public void close() throws IOException {
+                        super.close();
+                        if (registered.compareAndSet(false, true)) {
+                            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                                @Override
+                                public void beforeCommit(final boolean readOnly) {
+                                    throw failure;
+                                }
+
+                                @Override
+                                public void afterCompletion(final int status) {
+                                    if (status == STATUS_ROLLED_BACK) {
+                                        afterRollback.run();
+                                    }
+                                }
+                            });
+                        }
+                    }
+                };
+            }
+        };
     }
 
     /**
