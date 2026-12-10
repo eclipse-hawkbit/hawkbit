@@ -340,7 +340,7 @@ URI unreserved chars (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`), not encoded, and
   `401 Unauthorized`
 - a global, not tenant scoped, user (e.g. `spring.security.user`) acts in the tenant only if
   `hawkbit.server.security.tenant-resolver.global-user-requested-tenant=true`
-- a request for a not existing tenant is `401 Unauthorized` (by default all tenants exist)
+- a request for a not existing tenant is `401 Unauthorized` (by default all tenants exist, see [Tenants](#tenants))
 
 Note: Management API is still accessible at `/rest/**` but this is deprecated (since 1.2.1) in favor of
 `/{tenant}/rest/**` and will be removed. In this case the tenant is the one of the authenticated user (e.g. from the
@@ -350,3 +350,29 @@ before the first `\` is always taken as the tenant.
 Extensions (e.g. authentication providers) get the requested tenant via
 [RequestedTenant](https://github.com/eclipse-hawkbit/hawkbit/blob/master/hawkbit-core/src/main/java/org/eclipse/hawkbit/context/RequestedTenant.java)
 `.getTenant()`. They shall not read the tenant from request headers - the checks above wouldn't apply.
+
+---
+
+## Tenants
+
+By default, hawkBit doesn't check whether a tenant exists - every tenant is assumed to exist. Tenant data is created
+implicitly by:
+
+- authenticated Management API calls
+- authenticated DDI calls (e.g. the first poll of a device creates its target)
+- any DMF message - hawkBit trusts the `tenant` header of the DMF messages (see
+  [DMF deployment models](device-management-federation-api.md#deployment-models))
+
+The tenant metadata (`sp_tenant_metadata`, with the default software module and distribution set types) is created
+implicitly on the first authorized Management API call that needs it, e.g. software module, distribution set or their
+types calls, or `GET /{tenant}/rest/v1/system/configs`. DDI and DMF calls don't create it.
+
+The known tenants (e.g. the ones processed by the schedulers) are the tenants with tenant metadata. A tenant with data
+created via DDI or DMF only isn't known until its tenant metadata is created. To create it explicitly, call
+`GET /{tenant}/rest/v1/system/configs` as a user of the tenant.
+
+To make hawkBit check the tenants on Management API, DDI and DMF access, provide a
+[Tenants.Provider](https://github.com/eclipse-hawkbit/hawkbit/blob/master/hawkbit-core/src/main/java/org/eclipse/hawkbit/tenancy/Tenants.java)
+bean that overrides `exists(tenant)`, e.g. checking the tenant metadata or a custom tenant management. Then the
+access for a not existing tenant is rejected (Management API and DDI with `401 Unauthorized`, DMF messages are
+rejected). `exists(tenant)` is called on each access, so it has to be fast (e.g. cached).
