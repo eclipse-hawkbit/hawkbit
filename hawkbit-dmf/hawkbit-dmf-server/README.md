@@ -19,25 +19,13 @@ The DMF Server uses Spring Boot externalized configuration. Configuration proper
 
 ### Deployment model
 
-The deployment model must be explicitly configured when DMF is enabled. hawkBit supports `DM_SERVER_FOR_ALL` out of the box.
+hawkBit currently supports the `DM_SERVER_FOR_ALL` deployment model by default. Set this deployment model only when you trust the DMF Server to handle messages for all tenants.
 
-Set the following environment variable:
-
-```bash
-export HAWKBIT_DMF_DEPLOYMENTMODEL=DM_SERVER_FOR_ALL
-```
-
-Alternatively, add the following property to your configuration:
-
-```properties
-hawkbit.dmf.deployment-model=DM_SERVER_FOR_ALL
-```
-
-**Security warning:** `DM_SERVER_FOR_ALL` means that the DM server is trusted for all tenants. hawkBit trusts the `tenant` header of incoming DMF messages. Anyone with access to publish messages to the DMF RabbitMQ exchange can therefore act on any tenant.
+In this model, hawkBit trusts the `tenant` header of incoming DMF messages. Consequently, anyone with access to publish messages to the DMF RabbitMQ exchange may act on any tenant.
 
 RabbitMQ credentials for the DMF virtual host must only be provided to trusted device-management servers. Never distribute these credentials to devices or tenant-scoped parties.
 
-For more information, see [DMF Deployment Models](../../docs/device-management-federation-api.md#deployment-models).
+For more information about deployment models and their security implications, see [DMF Deployment Models](../../docs/device-management-federation-api.md#deployment-models).
 
 ### RabbitMQ configuration
 
@@ -109,24 +97,16 @@ spring.datasource.password=
 spring.datasource.driverClassName=org.mariadb.jdbc.Driver
 ```
 
-**Note:** The supplied database credentials are examples. Override them with credentials appropriate for your environment. Ensure that the selected database is available before starting the server. Configure the database profile and its connection properties before starting the server. The deployment model must also be configured independently.
+**Note:** The supplied database credentials are examples. Override them with credentials appropriate for your environment. Ensure that the selected database is available before starting the server. Configure the database profile and its connection properties before starting the server.
 
 ## Running the DMF Server
 
 Build the hawkBit project and ensure that the DMF Server executable JAR has been generated.
 
-The deployment model must be configured before startup. For example, on Linux:
+Start the DMF Server using:
 
 ```bash
-export HAWKBIT_DMF_DEPLOYMENTMODEL=DM_SERVER_FOR_ALL
 java -jar hawkbit-dmf/hawkbit-dmf-server/target/hawkbit-dmf-server-0-SNAPSHOT.jar
-```
-
-On Windows PowerShell:
-
-```powershell
-$env:HAWKBIT_DMF_DEPLOYMENTMODEL = "DM_SERVER_FOR_ALL"
-java -jar .\hawkbit-dmf\hawkbit-dmf-server\target\hawkbit-dmf-server-0-SNAPSHOT.jar
 ```
 
 The application can also be started directly from an IDE using the main class:
