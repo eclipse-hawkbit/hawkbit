@@ -14,7 +14,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Enumeration;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -27,6 +26,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.hawkbit.context.Mdc;
 import org.eclipse.hawkbit.context.RequestedTenant;
+import org.eclipse.hawkbit.tenancy.Tenants;
 import org.jspecify.annotations.NonNull;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -113,7 +113,7 @@ public class TenantResolverFilter extends OncePerRequestFilter {
         // firewall which checks the same (not changed) request URI
         final String pathTenant = tenantPathEnabled ? tenant(request, apiPath) : null;
         if (pathTenant != null) {
-            if (!RequestedTenant.isValidTenant(pathTenant)) {
+            if (!Tenants.isValid(pathTenant)) {
                 rejectInvalidTenant(request, response, "Invalid tenant in the request path");
                 return;
             }
@@ -137,7 +137,7 @@ public class TenantResolverFilter extends OncePerRequestFilter {
             if (tenantPrefixedBasicAuthUser != null) {
                 final String tenant = tenantPrefixedBasicAuthUser.tenant();
                 warnTenantPrefixedUserDeprecated();
-                if (!RequestedTenant.isValidTenant(tenant)) {
+                if (!Tenants.isValid(tenant)) {
                     // while the tenant prefixed basic auth is enabled, the part before the backslash is always the tenant
                     rejectInvalidTenant(request, response, "Invalid tenant in the basic auth user");
                     return;
@@ -214,7 +214,7 @@ public class TenantResolverFilter extends OncePerRequestFilter {
         request.setAttribute(RequestedTenant.REQUEST_ATTRIBUTE, tenant);
         try {
             // MDC tenant is upper case (as normalized by the Principal) - so it doesn't change after successful authentication
-            RequestedTenant.withTenant(tenant, () -> Mdc.asTenantAsActor(tenant.toUpperCase(Locale.ROOT), null, () -> {
+            RequestedTenant.withTenant(tenant, () -> Mdc.asTenantAsActor(Tenants.normalize(tenant), null, () -> {
                 action.run();
                 return null;
             }));

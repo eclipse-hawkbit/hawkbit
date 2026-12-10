@@ -9,8 +9,6 @@
  */
 package org.eclipse.hawkbit.autoconfigure.mgmt;
 
-import static org.eclipse.hawkbit.context.AccessContext.asSystem;
-
 import java.io.Serial;
 import java.util.Collection;
 import java.util.Collections;
@@ -31,12 +29,11 @@ import org.eclipse.hawkbit.context.RequestedTenant;
 import org.eclipse.hawkbit.mgmt.rest.api.MgmtRestConstants;
 import org.eclipse.hawkbit.oidc.OidcProperties;
 import org.eclipse.hawkbit.oidc.OidcProperties.Oauth2.ResourceServer.Jwt.Claim;
-import org.eclipse.hawkbit.repository.SystemManagement;
-import org.eclipse.hawkbit.repository.exception.TenantSoftDeletedException;
 import org.eclipse.hawkbit.rest.SecurityManagedConfiguration;
 import org.eclipse.hawkbit.rest.security.DosFilter;
 import org.eclipse.hawkbit.rest.security.TenantResolverFilter;
 import org.eclipse.hawkbit.security.HawkbitSecurityProperties;
+import org.eclipse.hawkbit.tenancy.Tenants;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -149,8 +146,7 @@ public class MgmtSecurityConfiguration {
             // called just before build of the SecurityFilterChain.
             // could be used for instance to set authentication provider
             // Note: implementation of the customizer shall always take in account what is the already set by the hawkBit
-            @Autowired(required = false) @Qualifier("hawkbitHttpSecurityCustomizer") final Customizer<HttpSecurity> httpSecurityCustomizer,
-            final SystemManagement systemManagement) {
+            @Autowired(required = false) @Qualifier("hawkbitHttpSecurityCustomizer") final Customizer<HttpSecurity> httpSecurityCustomizer) {
         http
                 .securityMatcher(MgmtRestConstants.REST + "/**")
                 .authorizeHttpRequests(amrmRegistry -> amrmRegistry
@@ -160,7 +156,7 @@ public class MgmtSecurityConfiguration {
                 .csrf(AbstractHttpConfigurer::disable)
                 // after the ExceptionTranslationFilter - so the AuthenticationExceptions it throws stop the chain and are answered by the
                 // authentication entry point (401 with WWW-Authenticate, as for invalid credentials)
-                .addFilterAfter(tenantAuthenticationFilter(systemManagement), ExceptionTranslationFilter.class)
+                .addFilterAfter(tenantAuthenticationFilter(), ExceptionTranslationFilter.class)
                 .requestCache(AbstractHttpConfigurer::disable)
                 .exceptionHandling(Customizer.withDefaults())
                 .sessionManagement(configurer -> configurer.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
@@ -213,19 +209,15 @@ public class MgmtSecurityConfiguration {
      *     <li>tenant scoped principal ({@link Principal}) of another tenant than the {@link RequestedTenant} (case-insensitive). Not
      *     403 - the tenant is part of the identity (as with <code>tenant&#92;user</code>), so the credentials are not valid for the
      *     requested tenant. Also, a 403 would reveal that the credentials are valid in another tenant</li>
-     *     <li>soft deleted tenant</li>
-     *     <li>global (not tenant scoped) principal acting in the requested tenant (if enabled by
-     *     <code>hawkbit.server.security.tenant-resolver.global-user-requested-tenant</code>, otherwise it stays not tenant scoped) -
-     *     if the tenant doesn't exist. The requested tenant is never created implicitly, e.g. on a typo</li>
+     *     <li>not existing tenant ({@link Tenants#exists(String)}) - of the principal or the requested one a global principal acts in</li>
      * </ul>
-     * Looks up the tenant metadata once - for the principal's own tenant it is created if missing and the implicit tenant creation is
-     * allowed.
+     * A global (not tenant scoped) principal acts in the requested tenant if enabled by
+     * <code>hawkbit.server.security.tenant-resolver.global-user-requested-tenant</code>, otherwise it stays not tenant scoped.
      */
-    private Filter tenantAuthenticationFilter(final SystemManagement systemManagement) {
+    private Filter tenantAuthenticationFilter() {
         return (request, response, chain) -> {
             final Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
             if (authentication != null && authentication.isAuthenticated()) {
-                boolean actsInRequestedTenant = false;
                 final String requestedTenant = RequestedTenant.getTenant();
                 if (requestedTenant != null) {
                     if (authentication.getPrincipal() instanceof Principal principal) {
@@ -237,24 +229,14 @@ public class MgmtSecurityConfiguration {
                         securityContext.setAuthentication(
                                 new AccessContext.AuthenticationDelegate(requestedTenant, authentication.getName(), authentication));
                         SecurityContextHolder.setContext(securityContext);
-                        actsInRequestedTenant = true;
                     }
                 }
 
-                // global (not tenant scoped) users not acting in a requested tenant have no tenant (metadata)
-                if (AccessContext.tenant() != null) {
-                    try {
-                        if (actsInRequestedTenant) {
-                            if (asSystem(systemManagement::findTenantMetadataWithoutDetails).isEmpty()) {
-                                throw new BadCredentialsException("Requested tenant doesn't exist");
-                            }
-                        } else {
-                            asSystem(systemManagement::getTenantMetadataWithoutDetails);
-                        }
-                    } catch (final TenantSoftDeletedException e) {
-                        log.warn("Soft deleted tenant access attempted via MGMT");
-                        throw new BadCredentialsException("Tenant is soft deleted", e);
-                    }
+                // global (not tenant scoped) users not acting in a requested tenant have no tenant
+                final String tenant = AccessContext.tenant();
+                if (tenant != null && !Tenants.exists(tenant)) {
+                    log.warn("Not existing tenant access attempted via MGMT");
+                    throw new BadCredentialsException("Tenant doesn't exist");
                 }
             }
             chain.doFilter(request, response);
@@ -272,9 +254,10 @@ public class MgmtSecurityConfiguration {
             final String rolesClaim = claim.getRoles();
             oauth2ResourceServerConfigurer.jwt(jwtConfigurer -> jwtConfigurer.jwtAuthenticationConverter(jwt -> {
                 final String username = Objects.requireNonNull(followPathInJwtClaims(jwt, usernameClaim, String.class));
-                final String tenant = tenantClaim == null
-                        ? "DEFAULT"
-                        : Objects.requireNonNull(followPathInJwtClaims(jwt, tenantClaim, String.class));
+                final String tenant = tenantClaim == null ? "DEFAULT" : followPathInJwtClaims(jwt, tenantClaim, String.class);
+                if (!Tenants.isValid(tenant)) {
+                    throw new BadCredentialsException("Missing or invalid tenant claim");
+                }
                 final Collection<GrantedAuthority> authorities = Optional
                         .ofNullable(followPathInJwtClaims(jwt, rolesClaim, Collection.class))
                         .map(resourceRoles -> ((Collection<String>) resourceRoles).stream()

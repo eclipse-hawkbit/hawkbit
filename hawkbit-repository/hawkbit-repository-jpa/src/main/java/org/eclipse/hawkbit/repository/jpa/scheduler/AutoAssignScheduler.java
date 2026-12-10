@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.hawkbit.repository.AutoAssignHandler;
-import org.eclipse.hawkbit.repository.SystemManagement;
+import org.eclipse.hawkbit.tenancy.Tenants;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
@@ -31,16 +31,13 @@ public class AutoAssignScheduler {
 
     private static final String PROP_SCHEDULER_DELAY_PLACEHOLDER = "${hawkbit.autoassign.scheduler.fixedDelay:2000}";
 
-    private final SystemManagement systemManagement;
     private final AutoAssignHandler autoAssignHandler;
     private final Optional<MeterRegistry> meterRegistry;
 
     private final ThreadPoolTaskExecutor autoAssignTaskExecutor;
 
     public AutoAssignScheduler(
-            final SystemManagement systemManagement, final AutoAssignHandler autoAssignHandler,
-            final int threadPoolSize, final Optional<MeterRegistry> meterRegistry) {
-        this.systemManagement = systemManagement;
+            final AutoAssignHandler autoAssignHandler, final int threadPoolSize, final Optional<MeterRegistry> meterRegistry) {
         this.autoAssignHandler = autoAssignHandler;
         this.meterRegistry = meterRegistry;
         autoAssignTaskExecutor = SchedulerUtils.threadPoolTaskExecutor("auto-assign-exec-", threadPoolSize);
@@ -57,10 +54,10 @@ public class AutoAssignScheduler {
         final long startNano = System.nanoTime();
 
         asSystem(() ->
-                systemManagement.forEachTenantAsSystem(tenant -> {
+                Tenants.tenants().forEach(tenant -> {
                     if (autoAssignTaskExecutor == null) {// sync
-                        handleAll(tenant);
-                    } else {// async
+                        asSystemAsTenant(tenant, () -> handleAll(tenant));
+                    } else { // async
                         autoAssignTaskExecutor.execute(() -> asSystemAsTenant(tenant, () -> handleAll(tenant)));
                     }
                 })

@@ -10,10 +10,10 @@
 package org.eclipse.hawkbit.context;
 
 import java.util.concurrent.Callable;
-import java.util.regex.Pattern;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import org.eclipse.hawkbit.tenancy.Tenants;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -38,13 +38,6 @@ public final class RequestedTenant {
     private static final ThreadLocal<String> TENANT = new ThreadLocal<>();
 
     /**
-     * The tenant must be a non-empty string of URI unreserved chars (RFC 3986: 0-9, A-Z, a-z, -, ., _, ~), but not a dot segment
-     * (. or ..). So it could be used, not encoded, as a path segment (<code>/{tenant}/rest/**</code>) without restricting the existing
-     * tenants (e.g. <code>acme.com</code>) more than needed. The dot segments are excluded as they are normalized in paths.
-     */
-    private static final Pattern TENANT_REGEX_PATTERN = Pattern.compile("^(?!\\.{1,2}$)[a-zA-Z0-9._~-]+$");
-
-    /**
      * Returns the requested tenant - from the thread local or, if not set, from the current request attribute.
      *
      * @return the requested tenant or <code>null</code> if there is no requested tenant
@@ -63,16 +56,6 @@ public final class RequestedTenant {
     }
 
     /**
-     * Checks if the tenant matches the allowed tenant format.
-     *
-     * @param tenant the tenant
-     * @return <code>true</code> if the tenant is valid, <code>false</code> otherwise
-     */
-    public static boolean isValidTenant(final String tenant) {
-        return tenant != null && TENANT_REGEX_PATTERN.matcher(tenant).matches();
-    }
-
-    /**
      * Calls the callable with the requested tenant set in the thread local. After the call the previous requested tenant (if any) is
      * restored.
      *
@@ -86,7 +69,7 @@ public final class RequestedTenant {
     // java:S112 - it is generic method so a generic exception is fine
     @SuppressWarnings("java:S112")
     public static <T> T withTenant(final String tenant, final Callable<T> callable) throws Exception {
-        if (!isValidTenant(tenant)) {
+        if (!Tenants.isValid(tenant)) {
             throw new AuthenticationCredentialsNotFoundException("Requested tenant must not be null, empty or invalid!");
         }
 

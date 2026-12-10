@@ -19,7 +19,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -49,10 +48,11 @@ class MgmtTenantResolverOptionsTest extends AbstractHttpSecurityTest {
     private static final String USER = "rtoacme";
     private static final String TARGETS = "/rest/v1/targets";
     private static final String CONTROLLER_ID = "requestedTenantOptionsTarget";
+    private static final String NO_TENANT = "NO_TENANT";
 
     @BeforeEach
     void createTarget() throws Exception {
-        // the first authenticated request implicitly creates the tenant. on next calls the target already exists
+        // on next calls the target already exists
         final HttpResponse<String> response = post(TARGETS, basicAuth(USER, PASSWORD),
                 "[{\"controllerId\":\"" + CONTROLLER_ID + "\",\"name\":\"" + CONTROLLER_ID + "\"}]");
         assertThat(response.statusCode()).isIn(HttpStatus.CREATED.value(), HttpStatus.CONFLICT.value());
@@ -69,19 +69,6 @@ class MgmtTenantResolverOptionsTest extends AbstractHttpSecurityTest {
     }
 
     /**
-     * Global user acting in the requested tenant doesn't create a not existing tenant (e.g. on a typo) - it is unauthorized.
-     */
-    @Test
-    void globalUserDoesNotCreateRequestedTenant() throws Exception {
-        final String notExistingTenantPath = "/RTOACME_TYPO" + TARGETS;
-        final HttpResponse<String> response = get(notExistingTenantPath, basicAuth(GLOBAL_USER, PASSWORD));
-        assertThat(response.statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
-        assertThat(response.headers().firstValue(HttpHeaders.WWW_AUTHENTICATE)).isPresent();
-        // still not existing on the next call
-        assertThat(get(notExistingTenantPath, basicAuth(GLOBAL_USER, PASSWORD)).statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
-    }
-
-    /**
      * Tenant prefixed basic auth user on /rest/** is not handled, if disabled - so the user is unknown.
      */
     @Test
@@ -92,7 +79,7 @@ class MgmtTenantResolverOptionsTest extends AbstractHttpSecurityTest {
     }
 
     /**
-     * JWT authenticated principal of another tenant is unauthorized.
+     * JWT authenticated principal of another tenant or without a tenant claim is unauthorized.
      */
     @Test
     void jwtOfAnotherTenantIsUnauthorized() throws Exception {
@@ -101,12 +88,13 @@ class MgmtTenantResolverOptionsTest extends AbstractHttpSecurityTest {
         assertThat(response.statusCode()).isEqualTo(HttpStatus.OK.value());
         assertThat(response.body()).contains(CONTROLLER_ID);
         assertThat(get("/" + TENANT + TARGETS, "Bearer OTHER").statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+        assertThat(get("/" + TENANT + TARGETS, "Bearer " + NO_TENANT).statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
     }
 
     @TestConfiguration
     static class JwtConfig {
 
-        // decodes (without validation) the token value as the tenant of the JWT principal
+        // decodes (without validation) the token value as the tenant of the JWT principal, NO_TENANT - without tenant claim
         @Bean
         JwtDecoder jwtDecoder() {
             return token -> Jwt.withTokenValue(token)
@@ -115,7 +103,11 @@ class MgmtTenantResolverOptionsTest extends AbstractHttpSecurityTest {
                     .expiresAt(Instant.now().plusSeconds(60))
                     .subject("jwtuser")
                     .claim("preferred_username", "jwtuser")
-                    .claim("tenant", token)
+                    .claims(claims -> {
+                        if (!NO_TENANT.equals(token)) {
+                            claims.put("tenant", token);
+                        }
+                    })
                     .claim("roles", List.of("TENANT_ADMIN", "READ_TARGET"))
                     .build();
         }

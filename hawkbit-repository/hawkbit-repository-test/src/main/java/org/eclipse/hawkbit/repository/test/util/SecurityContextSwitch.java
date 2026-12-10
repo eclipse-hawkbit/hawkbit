@@ -23,6 +23,7 @@ import java.util.function.Supplier;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.eclipse.hawkbit.auth.SpRole;
+import org.eclipse.hawkbit.context.AccessContext;
 import org.eclipse.hawkbit.context.Principal;
 import org.eclipse.hawkbit.repository.SystemManagement;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -117,7 +118,8 @@ public class SecurityContextSwitch {
         final SecurityContext oldContext = SecurityContextHolder.getContext();
         setSecurityContext(PRIVILEGED_USER);
         try {
-            systemManagement.createTenantMetadata(tenant);
+            // initializes the tenant
+            AccessContext.asSystemAsTenant(tenant, systemManagement::getTenantMetadata);
         } finally {
             SecurityContextHolder.setContext(oldContext);
         }

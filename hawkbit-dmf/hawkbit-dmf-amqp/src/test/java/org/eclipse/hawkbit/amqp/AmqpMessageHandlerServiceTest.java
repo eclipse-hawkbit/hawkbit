@@ -24,6 +24,7 @@ import static org.mockito.Mockito.when;
 import java.net.URI;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.eclipse.hawkbit.amqp.DmfApiConfiguration.DmfProperties;
 import org.eclipse.hawkbit.amqp.DmfApiConfiguration.DmfProperties.DeploymentModel;
@@ -39,16 +40,16 @@ import org.eclipse.hawkbit.dmf.json.model.DmfCreateThing;
 import org.eclipse.hawkbit.dmf.json.model.DmfUpdateMode;
 import org.eclipse.hawkbit.repository.ConfirmationManagement;
 import org.eclipse.hawkbit.repository.ControllerManagement;
-import org.eclipse.hawkbit.repository.SystemManagement;
 import org.eclipse.hawkbit.repository.TenantConfigurationManagement;
 import org.eclipse.hawkbit.repository.UpdateMode;
 import org.eclipse.hawkbit.repository.exception.AssignmentQuotaExceededException;
-import org.eclipse.hawkbit.repository.helper.SystemManagementHolder;
 import org.eclipse.hawkbit.repository.helper.TenantConfigHelper;
 import org.eclipse.hawkbit.repository.model.Action;
 import org.eclipse.hawkbit.repository.model.ActionProperties;
 import org.eclipse.hawkbit.repository.model.DistributionSet;
 import org.eclipse.hawkbit.repository.model.Target;
+import org.eclipse.hawkbit.tenancy.Tenants;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -64,14 +65,13 @@ import org.springframework.amqp.support.converter.MessageConversionException;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Feature: Component Tests - Device Management Federation API<br/>
  * Story: AmqpMessage Handler Service Test
  */
-@ExtendWith({ MockitoExtension.class, OutputCaptureExtension.class })
+@ExtendWith(MockitoExtension.class)
 class AmqpMessageHandlerServiceTest {
 
     private static final String FAIL_MESSAGE_AMQP_REJECT_REASON = AmqpRejectAndDontRequeueException.class.getSimpleName() + " was expected, ";
@@ -94,8 +94,6 @@ class AmqpMessageHandlerServiceTest {
     @Mock
     private TenantConfigurationManagement tenantConfigurationManagement;
     @Mock
-    private SystemManagement systemManagementMock;
-    @Mock
     private RabbitTemplate rabbitTemplate;
 
     @Captor
@@ -115,15 +113,24 @@ class AmqpMessageHandlerServiceTest {
     @Captor
     private ArgumentCaptor<UpdateMode> modeCaptor;
 
+    // the provider is global (static), so it is replaced only for the test and restored after it
+    private Tenants.Provider provider;
+
     @BeforeEach
     @SuppressWarnings({ "rawtypes", "unchecked" })
     void before() {
         TenantConfigHelper.setTenantConfigurationManagement(tenantConfigurationManagement);
-        SystemManagementHolder.setInstance(systemManagementMock);
+        provider = (Tenants.Provider) ReflectionTestUtils.getField(Tenants.getInstance(), "provider");
+        Tenants.getInstance().setProvider(() -> Set.of(TENANT));
         messageConverter = new DmfMessageConverter();
         lenient().when(rabbitTemplate.getMessageConverter()).thenReturn(messageConverter);
 
         amqpMessageHandlerService = newAmqpMessageHandlerService(dmfProperties(DeploymentModel.DM_SERVER_FOR_ALL));
+    }
+
+    @AfterEach
+    void restoreProvider() {
+        Tenants.getInstance().setProvider(provider);
     }
 
     /**
@@ -626,39 +633,18 @@ class AmqpMessageHandlerServiceTest {
     }
 
     /**
-     * Tests that device registration for a soft deleted tenant is rejected without registering the target and the access
-     * attempt is logged.
+     * Tests that a message for a not existing tenant is rejected without registering the target.
      */
     @Test
-    void createThingForSoftDeletedTenantIsRejected(final CapturedOutput output) {
-        when(systemManagementMock.isTenantSoftDeleted()).thenReturn(true);
-        final Message message = createMessage(new byte[0], getThingCreatedMessageProperties("softDeleted"));
+    void createThingForNotExistingTenantIsRejected() {
+        Tenants.getInstance().setProvider(Set::of);
+        final Message message = createMessage(new byte[0], getThingCreatedMessageProperties("notExisting"));
         final String type = MessageType.THING_CREATED.name();
 
         assertThatExceptionOfType(AmqpRejectAndDontRequeueException.class)
-                .as(FAIL_MESSAGE_AMQP_REJECT_REASON + "since the tenant is soft deleted")
+                .as(FAIL_MESSAGE_AMQP_REJECT_REASON + "since the tenant doesn't exist")
                 .isThrownBy(() -> amqpMessageHandlerService.onMessage(TENANT, type, VIRTUAL_HOST, message));
-
         verifyNoInteractions(controllerManagementMock);
-        assertThat(output).contains("Soft deleted tenant access attempted via DMF");
-    }
-
-    /**
-     * Tests that a ping for a soft deleted tenant is rejected without sending a ping response.
-     */
-    @Test
-    void pingForSoftDeletedTenantIsRejected() {
-        when(systemManagementMock.isTenantSoftDeleted()).thenReturn(true);
-        final MessageProperties messageProperties = createMessageProperties(MessageType.PING);
-        messageProperties.setCorrelationId("softDeletedPing");
-        final Message message = createMessage(new byte[0], messageProperties);
-        final String type = MessageType.PING.name();
-
-        assertThatExceptionOfType(AmqpRejectAndDontRequeueException.class)
-                .as(FAIL_MESSAGE_AMQP_REJECT_REASON + "since the tenant is soft deleted")
-                .isThrownBy(() -> amqpMessageHandlerService.onMessage(TENANT, type, VIRTUAL_HOST, message));
-
-        verifyNoInteractions(amqpMessageDispatcherServiceMock);
     }
 
     private void processThingCreatedMessage(final String thingId, final DmfCreateThing payload) {

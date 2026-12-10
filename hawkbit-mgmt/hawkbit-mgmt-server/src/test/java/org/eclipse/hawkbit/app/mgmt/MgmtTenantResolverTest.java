@@ -46,7 +46,7 @@ class MgmtTenantResolverTest extends AbstractHttpSecurityTest {
 
     @BeforeEach
     void createTarget() throws Exception {
-        // the first authenticated request implicitly creates the tenant. on next calls the target already exists
+        // on next calls the target already exists
         final HttpResponse<String> response = post(TARGETS, basicAuth(USER, PASSWORD),
                 "[{\"controllerId\":\"" + CONTROLLER_ID + "\",\"name\":\"" + CONTROLLER_ID + "\"}]");
         assertThat(response.statusCode()).isIn(HttpStatus.CREATED.value(), HttpStatus.CONFLICT.value());

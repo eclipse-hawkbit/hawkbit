@@ -12,8 +12,6 @@ package org.eclipse.hawkbit.context;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.List;
-
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -33,20 +31,6 @@ class RequestedTenantTest {
     @AfterEach
     void cleanup() {
         RequestContextHolder.resetRequestAttributes();
-    }
-
-    /**
-     * Validates the tenant format.
-     */
-    @Test
-    void validateTenant() {
-        List.of(VALID_TENANT, "VALIDTENANT001", "_VALID-TENANT_002", "_valid_-tenant003_", "ValidTenant004", "acme.com", "-VALID--TENANT~005-",
-                        "...")
-                .forEach(tenant -> assertThat(RequestedTenant.isValidTenant(tenant)).as(tenant).isTrue());
-        List.of(INVALID_TENANT, "INVALID-TENANT-008 ", "INVALID TENANT009", "INVALID/TENANT010", "INVALID%41TENANT011", "INVALID;TENANT012",
-                        ".", "..", "")
-                .forEach(tenant -> assertThat(RequestedTenant.isValidTenant(tenant)).as(tenant).isFalse());
-        assertThat(RequestedTenant.isValidTenant(null)).isFalse();
     }
 
     /**

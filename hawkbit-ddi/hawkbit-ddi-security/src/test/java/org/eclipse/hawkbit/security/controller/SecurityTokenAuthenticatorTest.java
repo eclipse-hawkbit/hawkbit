@@ -14,21 +14,23 @@ import static org.eclipse.hawkbit.tenancy.configuration.TenantConfigurationPrope
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
+import java.util.Set;
 
 import org.eclipse.hawkbit.context.Principal;
 import org.eclipse.hawkbit.repository.ControllerManagement;
-import org.eclipse.hawkbit.repository.SystemManagement;
 import org.eclipse.hawkbit.repository.TenantConfigurationManagement;
-import org.eclipse.hawkbit.repository.helper.SystemManagementHolder;
 import org.eclipse.hawkbit.repository.helper.TenantConfigHelper;
 import org.eclipse.hawkbit.repository.model.Target;
 import org.eclipse.hawkbit.repository.model.TenantConfigurationValue;
+import org.eclipse.hawkbit.tenancy.Tenants;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Feature: Unit Tests - Security<br/>
@@ -51,15 +53,22 @@ class SecurityTokenAuthenticatorTest {
     @Mock
     private TenantConfigurationManagement tenantConfigurationManagementMock;
     @Mock
-    private SystemManagement systemManagementMock;
-    @Mock
     private ControllerManagement controllerManagementMock;
+
+    // the provider is global (static), so it is replaced only for the test and restored after it
+    private Tenants.Provider provider;
 
     @BeforeEach
     void before() {
         TenantConfigHelper.setTenantConfigurationManagement(tenantConfigurationManagementMock);
-        SystemManagementHolder.setInstance(systemManagementMock);
+        provider = (Tenants.Provider) ReflectionTestUtils.getField(Tenants.getInstance(), "provider");
+        Tenants.getInstance().setProvider(() -> Set.of("DEFAULT"));
         authenticator = new SecurityTokenAuthenticator(controllerManagementMock);
+    }
+
+    @AfterEach
+    void restoreProvider() {
+        Tenants.getInstance().setProvider(provider);
     }
 
     /**
@@ -114,14 +123,13 @@ class SecurityTokenAuthenticatorTest {
     }
 
     /**
-     * Tests that for a soft deleted tenant the authentication fails
+     * Tests that for a not existing tenant the authentication fails
      */
     @Test
-    void testWithSecTokenButTenantSoftDeleted() {
-        final ControllerSecurityToken securityToken = prepareSecurityToken(SECURITY_TOKEN);
-        when(systemManagementMock.isTenantSoftDeleted()).thenReturn(true);
+    void testWithSecTokenButTenantNotExisting() {
+        Tenants.getInstance().setProvider(Set::of);
 
-        assertThat(authenticator.authenticate(securityToken)).isNull();
+        assertThat(authenticator.authenticate(prepareSecurityToken(SECURITY_TOKEN))).isNull();
     }
 
     private static ControllerSecurityToken prepareSecurityToken(final String secToken) {

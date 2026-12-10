@@ -12,6 +12,7 @@ package org.eclipse.hawkbit.repository.jpa;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.locks.Lock;
 
 import javax.sql.DataSource;
@@ -41,7 +42,6 @@ import org.eclipse.hawkbit.repository.RolloutExecutor;
 import org.eclipse.hawkbit.repository.RolloutHandler;
 import org.eclipse.hawkbit.repository.RolloutManagement;
 import org.eclipse.hawkbit.repository.RolloutStatusCache;
-import org.eclipse.hawkbit.repository.SystemManagement;
 import org.eclipse.hawkbit.repository.TenantConfigurationManagement;
 import org.eclipse.hawkbit.repository.event.ApplicationEventFilter;
 import org.eclipse.hawkbit.repository.event.remote.EventEntityManager;
@@ -50,6 +50,7 @@ import org.eclipse.hawkbit.repository.event.remote.TargetPollEvent;
 import org.eclipse.hawkbit.repository.event.remote.service.TargetPollServiceEvent;
 import org.eclipse.hawkbit.repository.jpa.acm.AccessController;
 import org.eclipse.hawkbit.repository.jpa.aspects.ExceptionMappingAspectHandler;
+import org.eclipse.hawkbit.repository.jpa.aspects.TenantInitializationAspectHandler;
 import org.eclipse.hawkbit.repository.jpa.autocleanup.AutoActionCleanup;
 import org.eclipse.hawkbit.repository.jpa.autocleanup.AutoCleanupScheduler;
 import org.eclipse.hawkbit.repository.jpa.cluster.DistributedLockRepository;
@@ -63,6 +64,7 @@ import org.eclipse.hawkbit.repository.jpa.model.JpaSoftwareModule;
 import org.eclipse.hawkbit.repository.jpa.model.JpaSoftwareModuleType;
 import org.eclipse.hawkbit.repository.jpa.model.JpaTarget;
 import org.eclipse.hawkbit.repository.jpa.model.JpaTargetType;
+import org.eclipse.hawkbit.repository.jpa.management.JpaSystemManagement;
 import org.eclipse.hawkbit.repository.jpa.model.helper.EntityInterceptorHolder;
 import org.eclipse.hawkbit.repository.jpa.repository.ActionRepository;
 import org.eclipse.hawkbit.repository.jpa.repository.ArtifactRepository;
@@ -85,14 +87,15 @@ import org.eclipse.hawkbit.repository.jpa.rollout.condition.ThresholdRolloutGrou
 import org.eclipse.hawkbit.repository.jpa.scheduler.AutoAssignScheduler;
 import org.eclipse.hawkbit.repository.jpa.scheduler.JpaRolloutHandler;
 import org.eclipse.hawkbit.repository.jpa.scheduler.RolloutScheduler;
-import org.eclipse.hawkbit.repository.jpa.scheduler.TenantHardDeleteScheduler;
 import org.eclipse.hawkbit.repository.jpa.utils.ExceptionMapper;
 import org.eclipse.hawkbit.repository.model.RolloutGroup;
 import org.eclipse.hawkbit.repository.model.SoftwareModule;
 import org.eclipse.hawkbit.repository.rsql.VirtualPropertyResolver;
 import org.eclipse.hawkbit.security.HawkbitSecurityProperties;
+import org.eclipse.hawkbit.tenancy.Tenants;
 import org.jspecify.annotations.NonNull;
 import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.BeanPostProcessor;
@@ -307,6 +310,44 @@ public class JpaRepositoryConfiguration {
         return new ExceptionMappingAspectHandler();
     }
 
+    /**
+     * @return {@link TenantInitializationAspectHandler} aspect bean
+     */
+    @Bean
+    TenantInitializationAspectHandler tenantInitializationAspectHandler(final ObjectProvider<JpaSystemManagement> systemManagement) {
+        return new TenantInitializationAspectHandler(systemManagement);
+    }
+
+    /**
+     * Default {@link Tenants.Provider} - lists the tenants with tenant metadata (see {@link Tenants} how to get a tenant listed early).
+     * Every tenant exists - it is initialized lazily on first need. Provide a {@link Tenants.Provider} bean to manage the tenants
+     * otherwise.
+     *
+     * @return the default {@link Tenants.Provider}
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    Tenants.Provider tenantsProvider(final TenantMetaDataRepository tenantMetaDataRepository) {
+        return new Tenants.Provider() {
+
+            @Override
+            public Set<String> tenants() {
+                return tenantMetaDataRepository.findAllTenants();
+            }
+
+            @Override
+            public boolean exists(final String tenant) {
+                // this provider says - all tenants exists. It allows implicit creation of tenants
+                return true;
+            }
+        };
+    }
+
+    @Bean
+    Tenants tenants() {
+        return Tenants.getInstance();
+    }
+
     @Bean
     @ConditionalOnMissingBean
     RolloutHandler rolloutHandler(final RolloutManagement rolloutManagement,
@@ -360,10 +401,10 @@ public class JpaRepositoryConfiguration {
     @Profile("!test")
     @ConditionalOnProperty(prefix = "hawkbit.autoassign.scheduler", name = "enabled")
     AutoAssignScheduler autoAssignScheduler(
-            final SystemManagement systemManagement, final AutoAssignHandler autoAssignHandler,
+            final AutoAssignHandler autoAssignHandler,
             @Value("${hawkbit.autoassign.executor.thread-pool.size:1}") final int threadPoolSize,
             final Optional<MeterRegistry> meterRegistry) {
-        return new AutoAssignScheduler(systemManagement, autoAssignHandler, threadPoolSize, meterRegistry);
+        return new AutoAssignScheduler(autoAssignHandler, threadPoolSize, meterRegistry);
     }
 
     /**
@@ -385,29 +426,8 @@ public class JpaRepositoryConfiguration {
     @ConditionalOnProperty(prefix = "hawkbit.autocleanup.scheduler", name = "enabled")
     AutoCleanupScheduler autoCleanupScheduler(
             final List<AutoCleanupScheduler.CleanupTask> cleanupTasks,
-            final SystemManagement systemManagement, final LockRegistry<? extends Lock> lockRegistry) {
-        return new AutoCleanupScheduler(cleanupTasks, systemManagement, lockRegistry);
-    }
-
-    /**
-     * {@link TenantHardDeleteScheduler} bean - hard deletes the soft deleted tenants whose hard delete time passed.
-     * <p/>
-     * Properties:
-     * <ul>
-     *     <li>{@code hawkbit.tenant.hard-delete.scheduler.enabled} - enables the scheduler, default {@code false}</li>
-     *     <li>{@code hawkbit.tenant.hard-delete.scheduler.fixedDelay} - delay between the runs in millis, default
-     *     {@code 3600000} (1h)</li>
-     * </ul>
-     * Note: does not activate in test profile, otherwise it is hard to test the tenant soft delete functionality.
-     */
-    @Bean
-    @ConditionalOnMissingBean
-    @Profile("!test")
-    @ConditionalOnProperty(prefix = "hawkbit.tenant.hard-delete.scheduler", name = "enabled")
-    TenantHardDeleteScheduler tenantHardDeleteScheduler(
-            final SystemManagement systemManagement, final TenantMetaDataRepository tenantMetaDataRepository,
             final LockRegistry<? extends Lock> lockRegistry) {
-        return new TenantHardDeleteScheduler(systemManagement, tenantMetaDataRepository, lockRegistry);
+        return new AutoCleanupScheduler(cleanupTasks, lockRegistry);
     }
 
     /**
@@ -420,9 +440,9 @@ public class JpaRepositoryConfiguration {
     @Profile("!test")
     @ConditionalOnProperty(prefix = "hawkbit.rollout.scheduler", name = "enabled")
     RolloutScheduler rolloutScheduler(
-            final SystemManagement systemManagement, final RolloutHandler rolloutHandler,
+            final RolloutHandler rolloutHandler,
             @Value("${hawkbit.rollout.executor.thread-pool.size:1}") final int threadPoolSize, final Optional<MeterRegistry> meterRegistry) {
-        return new RolloutScheduler(rolloutHandler, systemManagement, threadPoolSize, meterRegistry);
+        return new RolloutScheduler(rolloutHandler, threadPoolSize, meterRegistry);
     }
 
     @Bean

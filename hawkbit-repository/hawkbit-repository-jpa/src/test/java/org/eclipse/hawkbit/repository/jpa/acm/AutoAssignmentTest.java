@@ -35,7 +35,7 @@ class AutoAssignmentTest extends AbstractAccessControllerManagementTest {
     void verifyOnlyUpdatableTargetsArePartOfAutoAssignmentByScheduler() throws Exception {
         // auto assign scheduler apply stored access control context and the context is correctly applied
         verifyOnlyUpdatableTargetsArePartOfAutoAssignment(
-                () -> new AutoAssignScheduler(systemManagement, autoAssignHandler, 1, Optional.empty()).autoAssignScheduler());
+                () -> new AutoAssignScheduler(autoAssignHandler, 1, Optional.empty()).autoAssignScheduler());
     }
 
     @Test

@@ -25,10 +25,10 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.eclipse.hawkbit.repository.jpa.management.JpaSystemManagement;
 import org.eclipse.hawkbit.repository.model.DistributionSetType;
 import org.eclipse.hawkbit.repository.model.TenantAwareBaseEntity;
 import org.eclipse.hawkbit.repository.model.TenantMetaData;
+import org.eclipse.hawkbit.tenancy.Tenants;
 
 /**
  * AccessContext entity with meta data that is configured globally for the entire
@@ -40,7 +40,7 @@ import org.eclipse.hawkbit.repository.model.TenantMetaData;
 @NoArgsConstructor // Default constructor for JPA
 @Setter
 @Getter
-@Table(name = "sp_tenant")
+@Table(name = "sp_tenant_metadata")
 @NamedEntityGraph(name = "TenantMetaData.withDetails", attributeNodes = { @NamedAttributeNode("defaultDsType") })
 @Entity
 // exception squid:S2160 - BaseEntity equals/hashcode is handling correctly for sub entities
@@ -48,8 +48,8 @@ import org.eclipse.hawkbit.repository.model.TenantMetaData;
 public class JpaTenantMetaData extends AbstractJpaBaseEntity implements TenantMetaData {
 
     @Setter(AccessLevel.NONE)
-    @Column(name = "tenant", nullable = false, updatable = false, length = 40)
-    @Size(min = 1, max = 40)
+    @Column(name = "tenant", nullable = false, updatable = false, length = Tenants.MAX_LENGTH)
+    @Size(min = 1, max = Tenants.MAX_LENGTH)
     @NotNull
     private String tenant;
 
@@ -57,25 +57,13 @@ public class JpaTenantMetaData extends AbstractJpaBaseEntity implements TenantMe
     @JoinColumn(name = "default_ds_type", nullable = false)
     private JpaDistributionSetType defaultDsType;
 
-    // soft delete time (epoch millis), may be in the future (scheduled soft delete) - the tenant is soft deleted iff
-    // deletedAt != null && deletedAt <= now
-    @Column(name = "deleted_at")
-    private Long deletedAt;
-
-    @Column(name = "deleted_by", length = USERNAME_FIELD_LENGTH)
-    private String deletedBy;
-
-    // time (epoch millis) after which a soft deleted tenant is hard deleted
-    @Column(name = "hard_delete_at")
-    private Long hardDeleteAt;
-
     public JpaTenantMetaData(final String tenant, final DistributionSetType defaultDsType) {
         this.defaultDsType = (JpaDistributionSetType) defaultDsType;
-        this.tenant = JpaSystemManagement.normalizeTenant(tenant);
+        this.tenant = Tenants.normalize(tenant);
     }
 
     @Override
     public String getTenant() {
-        return JpaSystemManagement.normalizeTenant(tenant);
+        return Tenants.normalize(tenant);
     }
 }

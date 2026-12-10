@@ -19,9 +19,10 @@ import java.util.Base64;
 
 import org.eclipse.hawkbit.repository.test.util.SharedSqlTestDatabaseExtension;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
-import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 
@@ -35,8 +36,9 @@ abstract class AbstractHttpSecurityTest {
 
     private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
 
-    @LocalServerPort
-    private int port;
+    // the port from the web server - local.server.port is set by an event listener, called asynchronously (async event multicaster)
+    @Autowired
+    private WebServerApplicationContext webServerApplicationContext;
 
     protected final HttpResponse<String> get(final String path, final String authorization) throws IOException, InterruptedException {
         return send(HttpRequest.newBuilder(uri(path)).GET(), authorization);
@@ -50,7 +52,7 @@ abstract class AbstractHttpSecurityTest {
     }
 
     protected final String baseUrl() {
-        return "http://localhost:" + port;
+        return "http://localhost:" + webServerApplicationContext.getWebServer().getPort();
     }
 
     protected static String basicAuth(final String user, final String password) {

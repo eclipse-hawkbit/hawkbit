@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.hawkbit.repository.RolloutHandler;
-import org.eclipse.hawkbit.repository.SystemManagement;
+import org.eclipse.hawkbit.tenancy.Tenants;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
@@ -33,15 +33,12 @@ public class RolloutScheduler {
 
     private static final String PROP_SCHEDULER_DELAY_PLACEHOLDER = "${hawkbit.rollout.scheduler.fixedDelay:2000}";
 
-    private final SystemManagement systemManagement;
     private final RolloutHandler rolloutHandler;
     private final Optional<MeterRegistry> meterRegistry;
     private final ThreadPoolTaskExecutor rolloutTaskExecutor;
 
     public RolloutScheduler(
-            final RolloutHandler rolloutHandler, final SystemManagement systemManagement,
-            final int threadPoolSize, final Optional<MeterRegistry> meterRegistry) {
-        this.systemManagement = systemManagement;
+            final RolloutHandler rolloutHandler, final int threadPoolSize, final Optional<MeterRegistry> meterRegistry) {
         this.rolloutHandler = rolloutHandler;
         this.meterRegistry = meterRegistry;
         rolloutTaskExecutor = SchedulerUtils.threadPoolTaskExecutor("rollout-exec-", threadPoolSize);
@@ -49,7 +46,7 @@ public class RolloutScheduler {
     }
 
     /**
-     * Scheduler method called by the spring-async mechanism. For all tenants, using {@link SystemManagement#forEachTenantAsSystem},
+     * Scheduler method called by the spring-async mechanism. For all tenants ({@link Tenants#tenants()}),
      * runs the {@link RolloutHandler#handleAll()} scoped to permission of access control context or unscoped (with {@link System}) if null
      */
     @Scheduled(initialDelayString = PROP_SCHEDULER_DELAY_PLACEHOLDER, fixedDelayString = PROP_SCHEDULER_DELAY_PLACEHOLDER)
@@ -62,10 +59,10 @@ public class RolloutScheduler {
                 // workaround eclipselink that is currently not possible to execute a query without multi-tenancy if MultiTenant
                 // annotation is used. https://bugs.eclipse.org/bugs/show_bug.cgi?id=355458. So
                 // iterate through all tenants and execute the rollout check for each tenant separately.
-                systemManagement.forEachTenantAsSystem(tenant -> {
+                Tenants.tenants().forEach(tenant -> {
                     if (rolloutTaskExecutor == null) {
-                        handleAll(tenant);
-                    } else {
+                        asSystemAsTenant(tenant, () -> handleAll(tenant));
+                    } else { // async
                         rolloutTaskExecutor.execute(() -> asSystemAsTenant(tenant, () -> handleAll(tenant)));
                     }
                 }));
