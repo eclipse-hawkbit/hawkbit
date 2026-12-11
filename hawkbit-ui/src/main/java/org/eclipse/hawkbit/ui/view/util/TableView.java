@@ -30,6 +30,7 @@ import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.function.SerializableFunction;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
+import com.vaadin.flow.router.Location;
 import com.vaadin.flow.router.NavigationTrigger;
 import com.vaadin.flow.theme.lumo.LumoUtility;
 import org.eclipse.hawkbit.ui.view.Constants;
@@ -122,18 +123,10 @@ public class TableView<T, ID> extends Div implements Constants, BeforeEnterObser
             selectionGrid.addColumn(renderer).setHeader("Details").setAutoWidth(true).setFlexGrow(0).setFrozenToEnd(true);
         }
 
-        filter = new Filter(
-                rsqlFilter -> {
-                    closeDetailsPanel();
-                    if (rsqlFilter != null) {
-                        var queryParameters = UI.getCurrent().getActiveViewLocation()
-                                .getQueryParameters()
-                                .merging(QUERY_PARAM_FILTER, rsqlFilter);
-                        UI.getCurrent().navigate(this.getClass(), queryParameters);
-                    }
-                    selectionGrid.setRsqlFilter(rsqlFilter, true);
-                }, rsql, alternativeRsql
-        );
+        filter = new Filter((rsqlFilter, updateUrl) -> {
+            selectionGrid.setRsqlFilter(rsqlFilter, true);
+            filterApplied(rsqlFilter, updateUrl);
+        }, rsql, alternativeRsql);
         gridLayout = new VerticalLayout(filter, splitLayout);
         gridLayout.setSizeFull();
         gridLayout.setPadding(false);
@@ -149,6 +142,24 @@ public class TableView<T, ID> extends Div implements Constants, BeforeEnterObser
         }
         gridLayout.add(controlsLayout);
         add(gridLayout);
+    }
+
+    protected void applyFilter(final String rsqlFilter, final boolean updateUrl,
+            final Function<Query<T, Void>, Stream<T>> fetchPage) {
+        selectionGrid.applyRsqlFilter(rsqlFilter, fetchPage);
+        filterApplied(rsqlFilter, updateUrl);
+    }
+
+    private void filterApplied(final String rsqlFilter, final boolean updateUrl) {
+        closeDetailsPanel();
+        if (updateUrl) {
+            final UI ui = UI.getCurrent();
+            final Location location = ui.getActiveViewLocation();
+            final var parameters = location.getQueryParameters();
+            ui.getPage().getHistory().replaceState(null, new Location(location.getPath(), rsqlFilter == null
+                    ? parameters.excluding(QUERY_PARAM_FILTER)
+                    : parameters.merging(QUERY_PARAM_FILTER, rsqlFilter)));
+        }
     }
 
     private void closeDetailsPanel() {

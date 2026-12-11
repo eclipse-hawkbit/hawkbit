@@ -43,6 +43,7 @@ import com.vaadin.flow.component.datetimepicker.DateTimePicker;
 import com.vaadin.flow.component.dependency.Uses;
 import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.grid.Grid;
+import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.Input;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.Icon;
@@ -55,12 +56,15 @@ import com.vaadin.flow.component.splitlayout.SplitLayout;
 import com.vaadin.flow.component.tabs.TabSheet;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
+import com.vaadin.flow.data.provider.Query;
 import com.vaadin.flow.data.renderer.ComponentRenderer;
 import com.vaadin.flow.data.value.ValueChangeMode;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.shared.Registration;
+import com.vaadin.flow.spring.security.AuthenticationContext;
 import com.vaadin.flow.theme.lumo.LumoUtility;
+import feign.FeignException;
 import lombok.EqualsAndHashCode;
 import org.eclipse.hawkbit.mgmt.json.model.MgmtMetadata;
 import org.eclipse.hawkbit.mgmt.json.model.MgmtPollStatus;
@@ -77,6 +81,7 @@ import org.eclipse.hawkbit.mgmt.json.model.target.MgmtTargetRequestBody;
 import org.eclipse.hawkbit.mgmt.json.model.targetfilter.MgmtTargetFilterQuery;
 import org.eclipse.hawkbit.mgmt.json.model.targetfilter.MgmtTargetFilterQueryRequestBody;
 import org.eclipse.hawkbit.mgmt.json.model.targettype.MgmtTargetType;
+import org.eclipse.hawkbit.rest.json.model.ExceptionInfo;
 import org.eclipse.hawkbit.ui.HawkbitMgmtClient;
 import org.eclipse.hawkbit.ui.MainLayout;
 import org.eclipse.hawkbit.ui.component.TargetActionsHistory;
@@ -85,8 +90,10 @@ import org.eclipse.hawkbit.ui.view.util.LinkedTextArea;
 import org.eclipse.hawkbit.ui.view.util.SelectionGrid;
 import org.eclipse.hawkbit.ui.view.util.TableView;
 import org.eclipse.hawkbit.ui.view.util.Utils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.ObjectUtils;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 @PageTitle("Targets")
@@ -97,6 +104,7 @@ public final class TargetView extends TableView<TargetView.TargetWithDs, String>
 
     @Serial
     private static final long serialVersionUID = 1L;
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     public static final String STATUS = "Status";
     public static final String UPDATE = "Sync";
@@ -114,9 +122,14 @@ public final class TargetView extends TableView<TargetView.TargetWithDs, String>
     public static final String CORAL = "coral";
     public static final String BLACK = "black";
 
-    public TargetView(final HawkbitMgmtClient hawkbitClient) {
+    @Autowired
+    public TargetView(final HawkbitMgmtClient hawkbitClient, final AuthenticationContext authenticationContext) {
+        this(hawkbitClient, new RawFilter(hawkbitClient, authenticationContext));
+    }
+
+    private TargetView(final HawkbitMgmtClient hawkbitClient, final RawFilter rawFilter) {
         super(
-                new SimpleFilter(hawkbitClient), new RawFilter(hawkbitClient),
+                new SimpleFilter(hawkbitClient), rawFilter,
                 new SelectionGrid.EntityRepresentation<>(TargetWithDs.class, TargetWithDs::getControllerId) {
 
                     @Override
@@ -140,12 +153,14 @@ public final class TargetView extends TableView<TargetView.TargetWithDs, String>
                                 .setSortable(true);
                     }
                 },
-                (query, filter) -> hawkbitClient.getTargetRestApi()
-                        .getTargets(filter, query.getOffset(), query.getPageSize(), Utils.getSortParam(query.getSortOrders(),
-                                "lastModifiedAt:desc"))
-                        .getBody()
-                        .getContent()
-                        .stream().map(m -> TargetWithDs.from(hawkbitClient, m)),
+                (query, filter) -> {
+                    try {
+                        return fetchTargets(hawkbitClient, query, filter, false);
+                    } catch (final FeignException.BadRequest _) {
+                        // The normal client has already shown an error for a filter loaded from the URL.
+                        return Stream.empty();
+                    }
+                },
                 source -> new RegisterDialog(hawkbitClient).result(),
                 selectionGrid -> {
                     selectionGrid.getSelectedItems()
@@ -160,6 +175,7 @@ public final class TargetView extends TableView<TargetView.TargetWithDs, String>
                 SplitLayout.Orientation.VERTICAL,
                 target -> new EditDialog(target, hawkbitClient).result()
         );
+        rawFilter.textFilter.onFilter((value, explicit) -> applyRawFilter(hawkbitClient, value, explicit));
 
         final Function<SelectionGrid<TargetWithDs, String>, CompletionStage<Void>> assignHandler = source -> new AssignDialog(
                 hawkbitClient, source.getSelectedItems()).result();
@@ -168,6 +184,35 @@ public final class TargetView extends TableView<TargetView.TargetWithDs, String>
         assignBtn.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
         assignBtn.addClickListener(e -> assignHandler.apply(selectionGrid).thenAccept(v -> selectionGrid.refreshGrid(false)));
         controlsLayout.addComponentAtIndex(0, assignBtn);
+    }
+
+    private String applyRawFilter(final HawkbitMgmtClient client, final String value, final boolean explicit) {
+        try {
+            applyFilter(value, explicit, query -> fetchTargets(client, query, value, true));
+            return "";
+        } catch (final FeignException.BadRequest e) {
+            try {
+                final ExceptionInfo error = OBJECT_MAPPER.readValue(e.contentUTF8(), ExceptionInfo.class);
+                if (error != null && error.getMessage() != null && !error.getMessage().isBlank()) {
+                    final String message = error.getMessage().strip();
+                    return "Invalid filter. " + message.substring(0, Math.min(message.length(), 240));
+                }
+            } catch (final JacksonException _) {
+                // A proxy may return a non-JSON response.
+            }
+            return "Invalid filter. Check the field, operator and value.";
+        } catch (final FeignException _) {
+            return "Could not apply the filter. Try again.";
+        }
+    }
+
+    private static Stream<TargetWithDs> fetchTargets(final HawkbitMgmtClient client, final Query<TargetWithDs, Void> query,
+            final String filter, final boolean inlineErrors) {
+        final String sort = Utils.getSortParam(query.getSortOrders(), "lastModifiedAt:desc");
+        final PagedList<MgmtTarget> page = inlineErrors
+                ? client.searchTargetsInline(filter, query.getOffset(), query.getLimit(), sort)
+                : client.getTargetRestApi().getTargets(filter, query.getOffset(), query.getLimit(), sort).getBody();
+        return page.getContent().stream().map(target -> TargetWithDs.from(client, target));
     }
 
     private static class SimpleFilter implements Filter.Rsql {
@@ -224,13 +269,14 @@ public final class TargetView extends TableView<TargetView.TargetWithDs, String>
     }
 
     @SuppressWarnings({ "java:S1171", "java:S3599" })
-    private static class RawFilter implements Filter.Rsql, Filter.RsqlRw {
+    private static class RawFilter implements Filter.Rsql, Filter.RsqlRw, Filter.CustomSearch {
 
-        private final TextField textFilter = new TextField("Raw Filter", "<raw filter>");
+        private final TargetFilterTextField textFilter;
         private final VerticalLayout layout = new VerticalLayout();
         private final Select<MgmtTargetFilterQuery> savedFilters = new Select<>();
 
-        private RawFilter(final HawkbitMgmtClient hawkbitClient) {
+        private RawFilter(final HawkbitMgmtClient hawkbitClient, final AuthenticationContext authenticationContext) {
+            textFilter = new TargetFilterTextField(hawkbitClient, authenticationContext);
             final Button createBtn = Utils.tooltip(new Button("Save", VaadinIcon.PLUS.create()), "Save");
             final Button updateBtn = Utils.tooltip(new Button(VaadinIcon.HARDDRIVE.create()), "Update");
             updateBtn.setEnabled(false);
@@ -253,13 +299,14 @@ public final class TargetView extends TableView<TargetView.TargetWithDs, String>
                     "<select saved filter>"));
             savedFilters.setWidthFull();
 
-            textFilter.setWidthFull();
             createBtn.addClickListener(createBtnListener(hawkbitClient));
             updateBtn.addClickListener(updateBtnListener(hawkbitClient));
 
             layout.setSpacing(false);
             layout.setPadding(false);
-            final HorizontalLayout textSaveLayout = new HorizontalLayout(textFilter, createBtn, updateBtn);
+            final Div textContainer = new Div(textFilter);
+            textContainer.addClassName("target-filter-editor");
+            final HorizontalLayout textSaveLayout = new HorizontalLayout(textContainer, createBtn, updateBtn);
             textSaveLayout.setAlignItems(FlexComponent.Alignment.BASELINE);
             textSaveLayout.setWidthFull();
             layout.add(savedFilters, textSaveLayout);
@@ -350,6 +397,11 @@ public final class TargetView extends TableView<TargetView.TargetWithDs, String>
         @Override
         public void setFilter(String filter) {
             textFilter.setValue(filter);
+        }
+
+        @Override
+        public void search() {
+            textFilter.search();
         }
     }
 

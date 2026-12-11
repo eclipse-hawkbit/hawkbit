@@ -57,6 +57,9 @@ jobs:
       - name: Check file license headers
         run: mvn license:check -PcheckLicense --batch-mode
 
+      - name: Test target filter completion
+        run: node --test hawkbit-ui/src/test/js/target-filter-completion.test.cjs
+
       - name: Run tests & javadoc
         env:
           MAVEN_PROPERTIES: ${{ inputs.maven_properties }}
