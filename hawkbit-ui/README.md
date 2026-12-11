@@ -35,6 +35,23 @@ Open http://localhost:8088 and log in with a user of the Management API (e.g. `a
 update server setup) - the credentials are validated against `<mgmtUrl>/rest/v1/rollouts` and then used for all
 Management API calls.
 
+## Test target filter completion
+
+CI runs the completion tests. To run them locally, use Node.js from the repository root:
+
+```sh
+node --test hawkbit-ui/src/test/js/target-filter-completion.test.cjs
+```
+
+For the browser test, use a local test instance of the UI and Management API. Install `playwright-core` where Node
+can resolve it and install its Chromium headless shell. The test creates and removes two targets. It defaults to
+the local Management API on port 8080 and the `admin` test account. Override these with `HAWKBIT_TEST_API_URL`,
+`HAWKBIT_TEST_USER` and `HAWKBIT_TEST_PASSWORD` as needed.
+
+```sh
+HAWKBIT_TEST_UI_URL=http://localhost:8088 node --test hawkbit-ui/src/test/js/target-filter-browser.test.cjs
+```
+
 ## Configuration
 
 | Property                                        | Description                                                         | Default                 |

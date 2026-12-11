@@ -15,7 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -41,7 +41,7 @@ public final class Filter extends Div {
     private final transient Rsql primaryRsql;
     private final transient Div filtersDiv;
 
-    public Filter(final Consumer<String> changeListener, final Rsql primaryRsql, final Rsql secondaryOptionalRsql) {
+    public Filter(final BiConsumer<String, Boolean> changeListener, final Rsql primaryRsql, final Rsql secondaryOptionalRsql) {
         rsql = primaryRsql;
         this.primaryRsql = primaryRsql;
         secondaryRsql = secondaryOptionalRsql;
@@ -58,14 +58,22 @@ public final class Filter extends Div {
         filtersDiv.addClassName(LumoUtility.Gap.SMALL);
 
         final Button searchBtn = Utils.tooltip(new Button(VaadinIcon.SEARCH.create()), "Search (Enter)");
+        searchBtn.setAriaLabel("Search");
         searchBtn.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-        searchBtn.addClickListener(e -> changeListener.accept(rsql.filter()));
+        searchBtn.addClickListener(_ -> {
+            if (rsql instanceof CustomSearch customSearch) {
+                customSearch.search();
+            } else {
+                changeListener.accept(rsql.filter(), true);
+            }
+        });
         searchBtn.addClickShortcut(Key.ENTER);
         final Button resetBtn = Utils.tooltip(new Button(VaadinIcon.REFRESH.create()), "Reset");
+        resetBtn.setAriaLabel("Reset");
         resetBtn.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
-        resetBtn.addClickListener(e -> {
+        resetBtn.addClickListener(_ -> {
             clear(layout.getChildren());
-            changeListener.accept(primaryRsql.filter());
+            changeListener.accept(rsql.filter(), true);
         });
 
         final HorizontalLayout actions = new HorizontalLayout(searchBtn, resetBtn);
@@ -78,16 +86,17 @@ public final class Filter extends Div {
 
         if (secondaryOptionalRsql != null) {
             final Button toggleBtn = Utils.tooltip(new Button(VaadinIcon.FLIP_V.create()), "Toggle Search");
+            toggleBtn.setAriaLabel("Toggle Search");
             toggleBtn.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
-            toggleBtn.addClickListener(e -> {
+            toggleBtn.addClickListener(_ -> {
                 toggle();
-                changeListener.accept(primaryRsql.filter());
+                changeListener.accept(primaryRsql.filter(), false);
             });
             layout.add(toggleBtn);
         }
         add(layout);
 
-        changeListener.accept(primaryRsql.filter());
+        changeListener.accept(primaryRsql.filter(), false);
     }
 
     private void toggle() {
@@ -187,5 +196,10 @@ public final class Filter extends Div {
     public interface RsqlRw {
 
         void setFilter(String filter);
+    }
+
+    public interface CustomSearch {
+
+        void search();
     }
 }
