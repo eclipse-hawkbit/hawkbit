@@ -345,4 +345,4 @@ maven/mavencentral/tools.jackson.core/jackson-core/3.3.1, BSD-2-Clause AND MIT A
 maven/mavencentral/tools.jackson.core/jackson-databind/3.3.1, Apache-2.0, approved, #33002
 maven/mavencentral/tools.jackson.dataformat/jackson-dataformat-cbor/3.3.1, Apache-2.0, approved, #33858
 maven/mavencentral/tools.jackson.dataformat/jackson-dataformat-yaml/3.3.1, Apache-2.0, approved, #33006
-maven/mavencentral/tools.jackson.datatype/jackson-datatype-joda/3.3.1, , restricted, clearlydefined
+maven/mavencentral/tools.jackson.datatype/jackson-datatype-joda/3.3.1, Apache-2.0, approved, #34757
