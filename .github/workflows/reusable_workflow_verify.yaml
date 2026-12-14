@@ -17,7 +17,7 @@ jobs:
 
     services:
       rabbitmq:
-        image: rabbitmq:3-management-alpine
+        image: rabbitmq:4-management-alpine
         env:
           RABBITMQ_DEFAULT_VHOST: /
           RABBITMQ_DEFAULT_USER: guest
@@ -61,4 +61,4 @@ jobs:
         env:
           MAVEN_PROPERTIES: ${{ inputs.maven_properties }}
         # intentionally unquoted: the input holds several -D options; word splitting doesn't execute $(...) or ;
-        run: mvn clean verify javadoc:javadoc -DdetectOfflineLinks=false -PgenerateTestReport $MAVEN_PROPERTIES --batch-mode
+        run: mvn clean verify javadoc:javadoc -DdetectOfflineLinks=false -PgenerateTestReport $MAVEN_PROPERTIES --batch-mode -T 1C

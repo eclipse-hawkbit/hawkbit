@@ -52,6 +52,7 @@ class MgmtCachedTypeResourceTest extends AbstractManagementApiIntegrationTest {
     @WithUser(authorities = SpRole.TENANT_ADMIN)
     void getCompatibleDistributionSetTypesOfCachedTargetType() throws Exception {
         final long typeId = testdataFactory.createTargetType("cachedTargetType", Set.of(standardDsType)).getId();
+        waitForEvents(); // the created event evicts the cache asynchronously
         // warm the cache, the same instance is returned if the cache is really on
         final TargetType cached = targetTypeManagement.find(typeId).orElseThrow();
         assertThat(targetTypeManagement.find(typeId).orElseThrow()).isSameAs(cached);
@@ -77,6 +78,7 @@ class MgmtCachedTypeResourceTest extends AbstractManagementApiIntegrationTest {
                         .optionalModuleTypes(Set.of(appType, runtimeType))
                         .build())
                 .getId();
+        waitForEvents(); // the created event evicts the cache asynchronously
         // warm the cache, the same instance is returned if the cache is really on
         final DistributionSetType cached = distributionSetTypeManagement.find(typeId).orElseThrow();
         assertThat(distributionSetTypeManagement.find(typeId).orElseThrow()).isSameAs(cached);

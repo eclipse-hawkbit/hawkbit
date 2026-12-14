@@ -228,8 +228,10 @@ class AmqpMessageDispatcherServiceIntegrationTest extends AbstractAmqpServiceInt
         deploymentManagement.cancelAction(actionId);
         assertCancelActionMessage(actionId, controllerId, externalRef);
 
+        // the re-registration re-sends the cancel message - waited for as proof that it's processed
+        replyToListener.resetLatestEventMessageTopics();
         createAndSendThingCreated(controllerId);
-        waitUntilTargetHasStatus(controllerId, TargetUpdateStatus.PENDING);
+        waitUntilEventMessagesAreDispatchedToTarget(EventTopic.CANCEL_DOWNLOAD);
         assertCancelActionMessage(actionId, controllerId, externalRef);
     }
 

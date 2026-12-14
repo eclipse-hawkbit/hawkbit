@@ -36,7 +36,7 @@ abstract class AbstractHttpSecurityTest {
 
     private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
 
-    // the port from the web server - local.server.port is set by an event listener, called asynchronously (async event multicaster)
+    // the port from the web server
     @Autowired
     private WebServerApplicationContext webServerApplicationContext;
 

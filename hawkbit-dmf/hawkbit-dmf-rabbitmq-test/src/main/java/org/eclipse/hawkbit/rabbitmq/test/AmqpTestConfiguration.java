@@ -9,9 +9,6 @@
  */
 package org.eclipse.hawkbit.rabbitmq.test;
 
-import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.hawkbit.dmf.DmfMessageConverter;
@@ -20,10 +17,6 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
-import org.springframework.core.task.TaskExecutor;
-import org.springframework.scheduling.concurrent.ConcurrentTaskExecutor;
-import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
-import org.springframework.security.concurrent.DelegatingSecurityContextExecutorService;
 
 @Configuration
 public class AmqpTestConfiguration {
@@ -36,26 +29,6 @@ public class AmqpTestConfiguration {
         rabbitTemplate.setReplyTimeout(TimeUnit.SECONDS.toMillis(3));
         rabbitTemplate.setReceiveTimeout(TimeUnit.SECONDS.toMillis(3));
         return rabbitTemplate;
-    }
-
-    @Bean
-    Executor asyncExecutor() {
-        return new DelegatingSecurityContextExecutorService(Executors.newSingleThreadExecutor());
-    }
-
-    @Bean
-    TaskExecutor taskExecutor() {
-        return new ConcurrentTaskExecutor(asyncExecutor());
-    }
-
-    @Bean
-    ScheduledExecutorService scheduledExecutorService() {
-        return threadPoolTaskScheduler().getScheduledExecutor();
-    }
-
-    @Bean
-    ThreadPoolTaskScheduler threadPoolTaskScheduler() {
-        return new ThreadPoolTaskScheduler();
     }
 
     @Bean

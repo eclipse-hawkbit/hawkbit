@@ -20,7 +20,8 @@ import org.awaitility.Awaitility;
 
 /**
  * Test async executor (event multicaster, {@code @Async}) that counts the submitted but not yet finished tasks, so a
- * test can wait until all pending events are processed (see {@link #awaitIdle(Duration)}).
+ * test can wait until all pending events are processed (see {@link #awaitIdle(Duration)}) - done after each service call
+ * by {@link EventsAwaitingAdvisor}.
  * <p>
  * Events are dispatched asynchronously (as in production), so e.g. a cache evict event of an entity created in the test
  * setup could be processed in the middle of a measured section. Waiting for idle makes such tests deterministic without
@@ -34,6 +35,7 @@ public class PendingTasksTrackingExecutor extends AbstractExecutorService {
 
     private final ExecutorService delegate;
     private final AtomicInteger pending = new AtomicInteger();
+    private final ThreadLocal<Boolean> runningTask = ThreadLocal.withInitial(() -> false);
 
     public PendingTasksTrackingExecutor(final ExecutorService delegate) {
         this.delegate = delegate;
@@ -44,9 +46,11 @@ public class PendingTasksTrackingExecutor extends AbstractExecutorService {
         pending.incrementAndGet();
         try {
             delegate.execute(() -> {
+                runningTask.set(true);
                 try {
                     command.run();
                 } finally {
+                    runningTask.set(false);
                     // decremented after the run, so tasks (events) submitted by the task itself are already counted
                     pending.decrementAndGet();
                 }
@@ -82,8 +86,17 @@ public class PendingTasksTrackingExecutor extends AbstractExecutorService {
         return delegate.awaitTermination(timeout, unit);
     }
 
+    /** Returns if the current thread runs a task of this executor (it mustn't wait for idle - it would wait for itself). */
+    public boolean isRunningTask() {
+        return runningTask.get();
+    }
+
     /** Waits until all submitted tasks, including the ones submitted meanwhile by the tasks themselves, are finished. */
     public void awaitIdle(final Duration timeout) {
-        Awaitility.await().pollInSameThread().pollInterval(Duration.ofMillis(5)).atMost(timeout).until(() -> pending.get() == 0);
+        if (pending.get() == 0) {
+            return; // the common case - no polling delay
+        }
+        Awaitility.await().pollInSameThread().pollDelay(Duration.ZERO).pollInterval(Duration.ofMillis(1))
+                .atMost(timeout).until(() -> pending.get() == 0);
     }
 }

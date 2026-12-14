@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -157,8 +158,7 @@ abstract class AbstractAmqpServiceIntegrationTest extends AbstractAmqpIntegratio
 
     protected void assertDeleteMessage(final String target) {
 
-        verifyReplyToListener();
-        final Message replyMessage = replyToListener.getDeleteMessages().get(target);
+        final Message replyMessage = await().until(() -> replyToListener.getDeleteMessages().get(target), Objects::nonNull);
         assertAllTargetsCount(0);
         final Map<String, Object> headers = replyMessage.getMessageProperties().getHeaders();
         assertThat(headers).containsEntry(MessageHeaderKey.THING_ID, target)
@@ -176,8 +176,7 @@ abstract class AbstractAmqpServiceIntegrationTest extends AbstractAmqpIntegratio
 
     protected void assertPingReplyMessage(final String correlationId) {
 
-        verifyReplyToListener();
-        final Message replyMessage = replyToListener.getPingResponseMessages().get(correlationId);
+        final Message replyMessage = await().until(() -> replyToListener.getPingResponseMessages().get(correlationId), Objects::nonNull);
 
         final Map<String, Object> headers = replyMessage.getMessageProperties().getHeaders();
 
@@ -234,10 +233,6 @@ abstract class AbstractAmqpServiceIntegrationTest extends AbstractAmqpIntegratio
         getDmfClient().send(message);
     }
 
-    protected void verifyReplyToListener() {
-        await().untilAsserted(() -> Mockito.verify(replyToListener, Mockito.atLeast(1)).handleMessage(Mockito.any()));
-    }
-
     protected Long cancelAction(final Long actionId, final String controllerId) {
         deploymentManagement.cancelAction(actionId);
         assertCancelActionMessage(actionId, controllerId);
@@ -254,9 +249,8 @@ abstract class AbstractAmqpServiceIntegrationTest extends AbstractAmqpIntegratio
     }
 
     protected Message assertReplyMessageHeader(final EventTopic eventTopic, final String controllerId) {
-        verifyReplyToListener();
-
-        final Message replyMessage = replyToListener.getLatestEventMessage(eventTopic);
+        // the message of the topic - other (earlier) messages could have been received already
+        final Message replyMessage = await().until(() -> replyToListener.getLatestEventMessage(eventTopic), Objects::nonNull);
         assertAllTargetsCount(1);
         final Map<String, Object> headers = replyMessage.getMessageProperties().getHeaders();
 
@@ -289,7 +283,9 @@ abstract class AbstractAmqpServiceIntegrationTest extends AbstractAmqpIntegratio
             final String createdBy, final Map<String, String> attributes) {
         registerAndAssertTargetWithExistingTenant(
                 controllerId, name, existingTargetsAfterCreation, expectedTargetStatus, createdBy, attributes,
-                () -> targetManagement.findByControllerId(controllerId));
+                // the attributes are updated in a separate transaction after the creation - waited for too
+                () -> targetManagement.findByControllerId(controllerId)
+                        .filter(_ -> attributes == null || attributes.equals(targetManagement.getControllerAttributes(controllerId))));
     }
 
     protected void registerSameTargetAndAssertBasedOnPollTime(final String controllerId,

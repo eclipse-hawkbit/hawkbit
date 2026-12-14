@@ -78,7 +78,7 @@ public class EventPublisherConfiguration {
         return e -> false;
     }
 
-    private static class TenantAwareApplicationEventPublisher extends SimpleApplicationEventMulticaster {
+    private static class TenantAwareApplicationEventPublisher extends HawkbitEventMulticaster {
 
         private final ApplicationEventFilter applicationEventFilter;
 

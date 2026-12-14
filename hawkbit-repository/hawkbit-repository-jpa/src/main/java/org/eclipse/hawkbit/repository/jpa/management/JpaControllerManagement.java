@@ -473,7 +473,8 @@ public class JpaControllerManagement extends JpaActionManagement implements Cont
                 ? RepositoryConstants.MAX_ACTION_HISTORY_MSG_COUNT
                 : messageCount;
 
-        final PageRequest pageable = PageRequest.of(0, limit, Sort.by(Direction.DESC, "timestamp"));
+        // the timestamp may be reported by the device - on equal timestamps the later stored status comes first
+        final PageRequest pageable = PageRequest.of(0, limit, Sort.by(Direction.DESC, "timestamp", "id"));
         final Page<String> messages = actionStatusRepository.findMessagesByActionIdAndMessageNotLike(
                 actionId, RepositoryConstants.SERVER_MESSAGE_PREFIX + "%", pageable);
 

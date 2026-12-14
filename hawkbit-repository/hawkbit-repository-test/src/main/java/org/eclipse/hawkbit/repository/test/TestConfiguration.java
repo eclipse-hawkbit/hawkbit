@@ -25,11 +25,13 @@ import org.eclipse.hawkbit.artifact.urlresolver.PropertyBasedArtifactUrlResolver
 import org.eclipse.hawkbit.auth.Hierarchy;
 import org.eclipse.hawkbit.auth.SpRole;
 import org.eclipse.hawkbit.context.AccessContext;
+import org.eclipse.hawkbit.event.HawkbitEventMulticaster;
 import org.eclipse.hawkbit.repository.RepositoryConfiguration;
 import org.eclipse.hawkbit.repository.RolloutApprovalStrategy;
 import org.eclipse.hawkbit.repository.event.ApplicationEventFilter;
 import org.eclipse.hawkbit.repository.event.EventPublisherHolder;
 import org.eclipse.hawkbit.repository.rsql.VirtualPropertyResolver;
+import org.eclipse.hawkbit.repository.test.util.EventsAwaitingAdvisor;
 import org.eclipse.hawkbit.repository.test.util.PendingTasksTrackingExecutor;
 import org.eclipse.hawkbit.repository.test.util.RolloutTestApprovalStrategy;
 import org.eclipse.hawkbit.repository.test.util.SecurityContextSwitch;
@@ -38,6 +40,7 @@ import org.eclipse.hawkbit.tenancy.configuration.ControllerPollProperties;
 import org.eclipse.hawkbit.tenancy.configuration.TenantConfigurationProperties;
 import org.springframework.aop.interceptor.AsyncUncaughtExceptionHandler;
 import org.springframework.aop.interceptor.SimpleAsyncUncaughtExceptionHandler;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationEvent;
@@ -121,10 +124,11 @@ public class TestConfiguration implements AsyncConfigurer {
     }
 
     @Bean(name = AbstractApplicationContext.APPLICATION_EVENT_MULTICASTER_BEAN_NAME)
-    SimpleApplicationEventMulticaster applicationEventMulticaster(final ApplicationEventFilter applicationEventFilter) {
+    SimpleApplicationEventMulticaster applicationEventMulticaster(
+            final ApplicationEventFilter applicationEventFilter, @Qualifier("asyncExecutor") final Executor asyncExecutor) {
         final SimpleApplicationEventMulticaster simpleApplicationEventMulticaster =
                 new FilterEnabledApplicationEventPublisher(applicationEventFilter);
-        simpleApplicationEventMulticaster.setTaskExecutor(asyncExecutor());
+        simpleApplicationEventMulticaster.setTaskExecutor(asyncExecutor);
         return simpleApplicationEventMulticaster;
     }
 
@@ -134,9 +138,14 @@ public class TestConfiguration implements AsyncConfigurer {
     }
 
     @Bean
-    Executor asyncExecutor() {
-        // tracks the pending tasks, so the tests could wait for the events to be processed (AbstractIntegrationTest#waitForEvents)
+    PendingTasksTrackingExecutor asyncExecutor() {
+        // tracks the pending tasks, so the tests could wait for the events to be processed (EventsAwaitingAdvisor)
         return new PendingTasksTrackingExecutor(new DelegatingSecurityContextExecutorService(Executors.newSingleThreadExecutor()));
+    }
+
+    @Bean
+    EventsAwaitingAdvisor eventsAwaitingAdvisor(final PendingTasksTrackingExecutor asyncExecutor) {
+        return new EventsAwaitingAdvisor(asyncExecutor);
     }
 
     @Bean
@@ -154,7 +163,7 @@ public class TestConfiguration implements AsyncConfigurer {
         return new RolloutTestApprovalStrategy();
     }
 
-    private static class FilterEnabledApplicationEventPublisher extends SimpleApplicationEventMulticaster {
+    private static class FilterEnabledApplicationEventPublisher extends HawkbitEventMulticaster {
 
         private final ApplicationEventFilter applicationEventFilter;
 

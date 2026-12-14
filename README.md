@@ -93,7 +93,7 @@ There are clients outside of the Eclipse IoT eco system as well, e.g.:
 
 ## (Optional) RabbitMQ: 3.x
 
-Required only for the DMF (AMQP) API. CI runs against `rabbitmq:3-management-alpine`.
+Required only for the DMF (AMQP) API. CI runs against `rabbitmq:4-management-alpine`.
 
 # Getting Started
 
