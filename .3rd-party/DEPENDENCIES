@@ -1,10 +1,10 @@
-maven/mavencentral/ch.qos.logback/logback-classic/1.6.7, EPL-1.0 AND LGPL-2.1-only, approved, #29898
-maven/mavencentral/ch.qos.logback/logback-core/1.6.7, EPL-1.0 AND LGPL-2.1-only, approved, #29897
+maven/mavencentral/ch.qos.logback/logback-classic/1.6.8, EPL-1.0 AND LGPL-2.1-only, approved, #29898
+maven/mavencentral/ch.qos.logback/logback-core/1.6.8, EPL-1.0 AND LGPL-2.1-only, approved, #29897
 maven/mavencentral/com.cronutils/cron-utils/9.2.1, Apache-2.0, approved, clearlydefined
 maven/mavencentral/com.ethlo.time/itu/1.14.0, Apache-2.0, approved, #19505
-maven/mavencentral/com.fasterxml.jackson.core/jackson-annotations/2.22, Apache-2.0, approved, #28540
-maven/mavencentral/com.fasterxml.jackson.core/jackson-core/2.22.4, MIT AND BSD-2-Clause AND BSL-1.0 AND Apache-2.0, approved, #28625
-maven/mavencentral/com.fasterxml.jackson.core/jackson-databind/2.22.4, Apache-2.0, approved, #28621
+maven/mavencentral/com.fasterxml.jackson.core/jackson-annotations/2.23, Apache-2.0, approved, #33001
+maven/mavencentral/com.fasterxml.jackson.core/jackson-core/2.23.1, BSD-2-Clause AND MIT AND BSL-1.0 AND Apache-2.0, approved, #33004
+maven/mavencentral/com.fasterxml.jackson.core/jackson-databind/2.23.1, Apache-2.0, approved, #32998
 maven/mavencentral/com.fasterxml/classmate/1.8.0, Apache-2.0, approved, clearlydefined
 maven/mavencentral/com.github.ben-manes.caffeine/caffeine/3.3.1, (Apache-2.0 AND CC0-1.0), approved, #31355
 maven/mavencentral/com.github.stephenc.jcip/jcip-annotations/1.0-1, Apache-2.0, approved, CQ21949
@@ -30,64 +30,64 @@ maven/mavencentral/com.vaadin.external.atmosphere/atmosphere-runtime/3.0.5.slf4j
 maven/mavencentral/com.vaadin.external.google/android-json/0.0.20131108.vaadin1, Apache-2.0, approved, CQ21310
 maven/mavencentral/com.vaadin.external/gentyref/1.2.0.vaadin1, Apache-2.0, approved, CQ20645
 maven/mavencentral/com.vaadin/collaboration-engine/7.1.0, Apache-2.0, approved, #31883
-maven/mavencentral/com.vaadin/flow-client/25.3.10, Apache-2.0, approved, #31903
-maven/mavencentral/com.vaadin/flow-data/25.3.10, Apache-2.0, approved, #31921
-maven/mavencentral/com.vaadin/flow-dnd/25.3.10, Apache-2.0, approved, #31920
-maven/mavencentral/com.vaadin/flow-html-components/25.3.10, Apache-2.0, approved, #31925
-maven/mavencentral/com.vaadin/flow-lit-template/25.3.10, Apache-2.0, approved, #31889
-maven/mavencentral/com.vaadin/flow-push/25.3.10, Apache-2.0, approved, #31902
-maven/mavencentral/com.vaadin/flow-react/25.3.10, Apache-2.0, approved, #31907
-maven/mavencentral/com.vaadin/flow-server/25.3.10, Apache-2.0, approved, #31888
-maven/mavencentral/com.vaadin/vaadin-accordion-flow/25.3.8, Apache-2.0, approved, #31901
-maven/mavencentral/com.vaadin/vaadin-ai-core-flow/25.3.8, Apache-2.0, approved, #31915
-maven/mavencentral/com.vaadin/vaadin-app-layout-flow/25.3.8, Apache-2.0, approved, #31919
-maven/mavencentral/com.vaadin/vaadin-aura-theme/25.3.8, Apache-2.0, approved, #31897
-maven/mavencentral/com.vaadin/vaadin-avatar-flow/25.3.8, Apache-2.0, approved, #31933
-maven/mavencentral/com.vaadin/vaadin-badge-flow/25.3.8, Apache-2.0, approved, #31890
-maven/mavencentral/com.vaadin/vaadin-breadcrumbs-flow/25.3.8, Apache-2.0, approved, #31939
-maven/mavencentral/com.vaadin/vaadin-button-flow/25.3.8, Apache-2.0, approved, #31937
-maven/mavencentral/com.vaadin/vaadin-card-flow/25.3.8, Apache-2.0, approved, #31906
-maven/mavencentral/com.vaadin/vaadin-checkbox-flow/25.3.8, Apache-2.0, approved, #31930
-maven/mavencentral/com.vaadin/vaadin-combo-box-flow/25.3.8, Apache-2.0, approved, #31900
-maven/mavencentral/com.vaadin/vaadin-confirm-dialog-flow/25.3.8, Apache-2.0, approved, #31892
-maven/mavencentral/com.vaadin/vaadin-context-menu-flow/25.3.8, Apache-2.0, approved, #31931
-maven/mavencentral/com.vaadin/vaadin-core-components/25.3.8, Apache-2.0, approved, #31899
-maven/mavencentral/com.vaadin/vaadin-core-internal/25.3.8, Apache-2.0, approved, #31938
-maven/mavencentral/com.vaadin/vaadin-core/25.3.8, Apache-2.0, approved, #31932
-maven/mavencentral/com.vaadin/vaadin-custom-field-flow/25.3.8, Apache-2.0, approved, #31926
-maven/mavencentral/com.vaadin/vaadin-date-picker-flow/25.3.8, Apache-2.0, approved, #31886
-maven/mavencentral/com.vaadin/vaadin-date-time-picker-flow/25.3.8, Apache-2.0, approved, #31924
-maven/mavencentral/com.vaadin/vaadin-details-flow/25.3.8, Apache-2.0, approved, #31912
-maven/mavencentral/com.vaadin/vaadin-dialog-flow/25.3.8, Apache-2.0, approved, #31936
-maven/mavencentral/com.vaadin/vaadin-field-highlighter-flow/25.3.8, Apache-2.0, approved, #31934
-maven/mavencentral/com.vaadin/vaadin-flow-components-base/25.3.8, Apache-2.0, approved, #31894
-maven/mavencentral/com.vaadin/vaadin-form-layout-flow/25.3.8, Apache-2.0, approved, #31917
-maven/mavencentral/com.vaadin/vaadin-grid-flow/25.3.8, Apache-2.0, approved, #31896
-maven/mavencentral/com.vaadin/vaadin-icons-flow/25.3.8, Apache-2.0, approved, #31910
-maven/mavencentral/com.vaadin/vaadin-list-box-flow/25.3.8, Apache-2.0, approved, #31909
-maven/mavencentral/com.vaadin/vaadin-login-flow/25.3.8, Apache-2.0, approved, #31885
-maven/mavencentral/com.vaadin/vaadin-lumo-theme/25.3.8, Apache-2.0, approved, #31914
-maven/mavencentral/com.vaadin/vaadin-markdown-flow/25.3.8, Apache-2.0, approved, #31904
-maven/mavencentral/com.vaadin/vaadin-master-detail-layout-flow/25.3.8, Apache-2.0, approved, #31882
-maven/mavencentral/com.vaadin/vaadin-menu-bar-flow/25.3.8, Apache-2.0, approved, #31895
-maven/mavencentral/com.vaadin/vaadin-messages-flow/25.3.8, Apache-2.0, approved, #31935
-maven/mavencentral/com.vaadin/vaadin-notification-flow/25.3.8, Apache-2.0, approved, #31887
-maven/mavencentral/com.vaadin/vaadin-ordered-layout-flow/25.3.8, Apache-2.0, approved, #31916
-maven/mavencentral/com.vaadin/vaadin-popover-flow/25.3.8, Apache-2.0, approved, #31913
-maven/mavencentral/com.vaadin/vaadin-progress-bar-flow/25.3.8, Apache-2.0, approved, #31923
-maven/mavencentral/com.vaadin/vaadin-radio-button-flow/25.3.8, Apache-2.0, approved, #31884
-maven/mavencentral/com.vaadin/vaadin-renderer-flow/25.3.8, Apache-2.0, approved, #31922
-maven/mavencentral/com.vaadin/vaadin-select-flow/25.3.8, Apache-2.0, approved, #31928
-maven/mavencentral/com.vaadin/vaadin-side-nav-flow/25.3.8, Apache-2.0, approved, #31911
-maven/mavencentral/com.vaadin/vaadin-slider-flow/25.3.8, Apache-2.0, approved, #31891
-maven/mavencentral/com.vaadin/vaadin-split-layout-flow/25.3.8, Apache-2.0, approved, #31893
-maven/mavencentral/com.vaadin/vaadin-spring-boot-starter/25.3.8, Apache-2.0, approved, #31898
-maven/mavencentral/com.vaadin/vaadin-spring/25.3.10, Apache-2.0, approved, #31881
-maven/mavencentral/com.vaadin/vaadin-tabs-flow/25.3.8, Apache-2.0, approved, #31908
-maven/mavencentral/com.vaadin/vaadin-text-field-flow/25.3.8, Apache-2.0, approved, #31929
-maven/mavencentral/com.vaadin/vaadin-time-picker-flow/25.3.8, Apache-2.0, approved, #31905
-maven/mavencentral/com.vaadin/vaadin-upload-flow/25.3.8, Apache-2.0, approved, #31918
-maven/mavencentral/com.vaadin/vaadin-virtual-list-flow/25.3.8, Apache-2.0, approved, #31927
+maven/mavencentral/com.vaadin/flow-client/25.3.11, Apache-2.0, approved, #31903
+maven/mavencentral/com.vaadin/flow-data/25.3.11, Apache-2.0, approved, #31921
+maven/mavencentral/com.vaadin/flow-dnd/25.3.11, Apache-2.0, approved, #31920
+maven/mavencentral/com.vaadin/flow-html-components/25.3.11, Apache-2.0, approved, #31925
+maven/mavencentral/com.vaadin/flow-lit-template/25.3.11, Apache-2.0, approved, #31889
+maven/mavencentral/com.vaadin/flow-push/25.3.11, Apache-2.0, approved, #31902
+maven/mavencentral/com.vaadin/flow-react/25.3.11, Apache-2.0, approved, #31907
+maven/mavencentral/com.vaadin/flow-server/25.3.11, Apache-2.0, approved, #31888
+maven/mavencentral/com.vaadin/vaadin-accordion-flow/25.3.10, Apache-2.0, approved, #31901
+maven/mavencentral/com.vaadin/vaadin-ai-core-flow/25.3.10, Apache-2.0, approved, #31915
+maven/mavencentral/com.vaadin/vaadin-app-layout-flow/25.3.10, Apache-2.0, approved, #31919
+maven/mavencentral/com.vaadin/vaadin-aura-theme/25.3.10, Apache-2.0, approved, #31897
+maven/mavencentral/com.vaadin/vaadin-avatar-flow/25.3.10, Apache-2.0, approved, #31933
+maven/mavencentral/com.vaadin/vaadin-badge-flow/25.3.10, Apache-2.0, approved, #31890
+maven/mavencentral/com.vaadin/vaadin-breadcrumbs-flow/25.3.10, Apache-2.0, approved, #31939
+maven/mavencentral/com.vaadin/vaadin-button-flow/25.3.10, Apache-2.0, approved, #31937
+maven/mavencentral/com.vaadin/vaadin-card-flow/25.3.10, Apache-2.0, approved, #31906
+maven/mavencentral/com.vaadin/vaadin-checkbox-flow/25.3.10, Apache-2.0, approved, #31930
+maven/mavencentral/com.vaadin/vaadin-combo-box-flow/25.3.10, Apache-2.0, approved, #31900
+maven/mavencentral/com.vaadin/vaadin-confirm-dialog-flow/25.3.10, Apache-2.0, approved, #31892
+maven/mavencentral/com.vaadin/vaadin-context-menu-flow/25.3.10, Apache-2.0, approved, #31931
+maven/mavencentral/com.vaadin/vaadin-core-components/25.3.10, Apache-2.0, approved, #31899
+maven/mavencentral/com.vaadin/vaadin-core-internal/25.3.10, Apache-2.0, approved, #31938
+maven/mavencentral/com.vaadin/vaadin-core/25.3.10, Apache-2.0, approved, #31932
+maven/mavencentral/com.vaadin/vaadin-custom-field-flow/25.3.10, Apache-2.0, approved, #31926
+maven/mavencentral/com.vaadin/vaadin-date-picker-flow/25.3.10, Apache-2.0, approved, #31886
+maven/mavencentral/com.vaadin/vaadin-date-time-picker-flow/25.3.10, Apache-2.0, approved, #31924
+maven/mavencentral/com.vaadin/vaadin-details-flow/25.3.10, Apache-2.0, approved, #31912
+maven/mavencentral/com.vaadin/vaadin-dialog-flow/25.3.10, Apache-2.0, approved, #31936
+maven/mavencentral/com.vaadin/vaadin-field-highlighter-flow/25.3.10, Apache-2.0, approved, #31934
+maven/mavencentral/com.vaadin/vaadin-flow-components-base/25.3.10, Apache-2.0, approved, #31894
+maven/mavencentral/com.vaadin/vaadin-form-layout-flow/25.3.10, Apache-2.0, approved, #31917
+maven/mavencentral/com.vaadin/vaadin-grid-flow/25.3.10, Apache-2.0, approved, #31896
+maven/mavencentral/com.vaadin/vaadin-icons-flow/25.3.10, Apache-2.0, approved, #31910
+maven/mavencentral/com.vaadin/vaadin-list-box-flow/25.3.10, Apache-2.0, approved, #31909
+maven/mavencentral/com.vaadin/vaadin-login-flow/25.3.10, Apache-2.0, approved, #31885
+maven/mavencentral/com.vaadin/vaadin-lumo-theme/25.3.10, Apache-2.0, approved, #31914
+maven/mavencentral/com.vaadin/vaadin-markdown-flow/25.3.10, Apache-2.0, approved, #31904
+maven/mavencentral/com.vaadin/vaadin-master-detail-layout-flow/25.3.10, Apache-2.0, approved, #31882
+maven/mavencentral/com.vaadin/vaadin-menu-bar-flow/25.3.10, Apache-2.0, approved, #31895
+maven/mavencentral/com.vaadin/vaadin-messages-flow/25.3.10, Apache-2.0, approved, #31935
+maven/mavencentral/com.vaadin/vaadin-notification-flow/25.3.10, Apache-2.0, approved, #31887
+maven/mavencentral/com.vaadin/vaadin-ordered-layout-flow/25.3.10, Apache-2.0, approved, #31916
+maven/mavencentral/com.vaadin/vaadin-popover-flow/25.3.10, Apache-2.0, approved, #31913
+maven/mavencentral/com.vaadin/vaadin-progress-bar-flow/25.3.10, Apache-2.0, approved, #31923
+maven/mavencentral/com.vaadin/vaadin-radio-button-flow/25.3.10, Apache-2.0, approved, #31884
+maven/mavencentral/com.vaadin/vaadin-renderer-flow/25.3.10, Apache-2.0, approved, #31922
+maven/mavencentral/com.vaadin/vaadin-select-flow/25.3.10, Apache-2.0, approved, #31928
+maven/mavencentral/com.vaadin/vaadin-side-nav-flow/25.3.10, Apache-2.0, approved, #31911
+maven/mavencentral/com.vaadin/vaadin-slider-flow/25.3.10, Apache-2.0, approved, #31891
+maven/mavencentral/com.vaadin/vaadin-split-layout-flow/25.3.10, Apache-2.0, approved, #31893
+maven/mavencentral/com.vaadin/vaadin-spring-boot-starter/25.3.10, Apache-2.0, approved, #31898
+maven/mavencentral/com.vaadin/vaadin-spring/25.3.11, Apache-2.0, approved, #31881
+maven/mavencentral/com.vaadin/vaadin-tabs-flow/25.3.10, Apache-2.0, approved, #31908
+maven/mavencentral/com.vaadin/vaadin-text-field-flow/25.3.10, Apache-2.0, approved, #31929
+maven/mavencentral/com.vaadin/vaadin-time-picker-flow/25.3.10, Apache-2.0, approved, #31905
+maven/mavencentral/com.vaadin/vaadin-upload-flow/25.3.10, Apache-2.0, approved, #31918
+maven/mavencentral/com.vaadin/vaadin-virtual-list-flow/25.3.10, Apache-2.0, approved, #31927
 maven/mavencentral/com.zaxxer/HikariCP/7.1.0, Apache-2.0, approved, clearlydefined
 maven/mavencentral/commons-fileupload/commons-fileupload/1.6.0, Apache-2.0, approved, #21847
 maven/mavencentral/commons-io/commons-io/2.22.0, Apache-2.0, approved, #27491
@@ -164,9 +164,9 @@ maven/mavencentral/org.apache.httpcomponents.core5/httpcore5-h2/5.4.4, Apache-2.
 maven/mavencentral/org.apache.httpcomponents.core5/httpcore5/5.4.4, Apache-2.0, approved, #29518
 maven/mavencentral/org.apache.qpid/protonj2-client/1.4.0, Apache-2.0, approved, #33991
 maven/mavencentral/org.apache.qpid/protonj2/1.4.0, Apache-2.0, approved, #33983
-maven/mavencentral/org.apache.tomcat.embed/tomcat-embed-core/11.0.29, Apache-2.0 AND (EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0) AND (CDDL-1.0 OR GPL-2.0-or-later), approved, #19217
-maven/mavencentral/org.apache.tomcat.embed/tomcat-embed-el/11.0.29, Apache-2.0, approved, #22421
-maven/mavencentral/org.apache.tomcat.embed/tomcat-embed-websocket/11.0.29, Apache-2.0, approved, #21065
+maven/mavencentral/org.apache.tomcat.embed/tomcat-embed-core/11.0.30, Apache-2.0 AND (EPL-2.0 OR GPL-2.0-only WITH Classpath-exception-2.0) AND (CDDL-1.0 OR GPL-2.0-or-later), approved, #19217
+maven/mavencentral/org.apache.tomcat.embed/tomcat-embed-el/11.0.30, Apache-2.0, approved, #22421
+maven/mavencentral/org.apache.tomcat.embed/tomcat-embed-websocket/11.0.30, Apache-2.0, approved, #21065
 maven/mavencentral/org.apiguardian/apiguardian-api/1.1.2, Apache-2.0, approved, #17641
 maven/mavencentral/org.aspectj/aspectjrt/1.9.27, Apache-2.0 AND BSD-3-Clause AND EPL-1.0, approved, #13740
 maven/mavencentral/org.aspectj/aspectjweaver/1.9.27, Apache-2.0 AND BSD-3-Clause AND EPL-1.0 AND BSD-3-Clause AND Apache-1.1, approved, #15252
@@ -341,8 +341,8 @@ maven/mavencentral/org.webjars/swagger-ui/5.35.1, Apache-2.0 AND BSD-3-Clause AN
 maven/mavencentral/org.webjars/webjars-locator-lite/1.1.5, MIT, approved, #24484
 maven/mavencentral/org.xmlunit/xmlunit-core/2.14.0, Apache-2.0, approved, #31335
 maven/mavencentral/org.yaml/snakeyaml/2.7, Apache-2.0, approved, #30566
-maven/mavencentral/tools.jackson.core/jackson-core/3.2.4, BSD-2-Clause AND MIT AND BSL-1.0 AND Apache-2.0, approved, #30552
-maven/mavencentral/tools.jackson.core/jackson-databind/3.2.4, Apache-2.0, approved, #30563
-maven/mavencentral/tools.jackson.dataformat/jackson-dataformat-cbor/3.2.4, Apache-2.0, approved, #31998
-maven/mavencentral/tools.jackson.dataformat/jackson-dataformat-yaml/3.2.4, Apache-2.0, approved, #29717
-maven/mavencentral/tools.jackson.datatype/jackson-datatype-joda/3.2.4, Apache-2.0, approved, #31999
+maven/mavencentral/tools.jackson.core/jackson-core/3.3.1, BSD-2-Clause AND MIT AND BSL-1.0 AND Apache-2.0, approved, #33005
+maven/mavencentral/tools.jackson.core/jackson-databind/3.3.1, Apache-2.0, approved, #33002
+maven/mavencentral/tools.jackson.dataformat/jackson-dataformat-cbor/3.3.1, Apache-2.0, approved, #33858
+maven/mavencentral/tools.jackson.dataformat/jackson-dataformat-yaml/3.3.1, Apache-2.0, approved, #33006
+maven/mavencentral/tools.jackson.datatype/jackson-datatype-joda/3.3.1, , restricted, clearlydefined
