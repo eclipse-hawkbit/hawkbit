@@ -10,7 +10,7 @@ Stack: Java 25, Maven multi-module, Spring Boot 4, EclipseLink 5 (default) or Hi
 There is no Maven wrapper, so use the system `mvn`.
 
 - Build: `mvn clean install -DskipTests`
-- Test all: `mvn clean verify`
+- Test all: `mvn clean verify` (add `-T 1C` to build the modules in parallel, as CI does)
 - Test one: `mvn -pl <module-path> -am test -Dtest=ClassName[#method] -Dsurefire.failIfNoSpecifiedTests=false`
 - Format check: `mvn validate -PideaFormat`. Format: `mvn validate -PideaFormat -Didea.format.args=--format`. Only
   files changed since the merge base with `origin/master`, in the dir maven is started in (root, module dir or
@@ -29,7 +29,7 @@ There is no Maven wrapper, so use the system `mvn`.
 - Docker: see `docker/README.md` (`docker compose -f mysql/docker-compose-monolith-mysql.yml up`)
 
 CI (`.github/workflows/reusable_workflow_verify.yaml`) runs `license:check`, then
-`mvn clean verify javadoc:javadoc -PgenerateTestReport` against H2 or PostgreSQL × EclipseLink or Hibernate.
+`mvn clean verify javadoc:javadoc -PgenerateTestReport -T 1C` against H2 or PostgreSQL × EclipseLink or Hibernate.
 `style_check.yaml` runs the format check (`scripts/IdeaFormat`).
 
 ## Layout
@@ -74,7 +74,8 @@ CI (`.github/workflows/reusable_workflow_verify.yaml`) runs `license:check`, the
 - **Exceptions:** extend `AbstractServerRtException` with an `SpServerError` code. HTTP mapping is in rest-core
   `RestConfiguration`.
 - **Events:** publish via `EventPublisherHolder`, after commit (`AfterTransactionCommitExecutor`). Remote events
-  (`hawkbit.events.remote.enabled`) default to `true`; the monolith turns them off.
+  (`hawkbit.events.remote.enabled`) default to `true`; the monolith turns them off. Listeners of hawkBit events run
+  asynchronously (`asyncExecutor`), of other (Spring, Boot) events in the publishing thread (`HawkbitEventMulticaster`).
 - **Backward compatibility:** Mgmt `/rest/v1` and DDI v1 must stay compatible. Deprecate (`@Deprecated`) instead of
   removing or renaming fields and endpoints.
 - **Code style:**
@@ -88,6 +89,10 @@ CI (`.github/workflows/reusable_workflow_verify.yaml`) runs `license:check`, the
     - Extend the matching base class: `AbstractJpaIntegrationTest`, `AbstractManagementApiIntegrationTest`,
       `AbstractDDiApiIntegrationTest`, `AbstractAmqpIntegrationTest`.
     - Use `@WithUser`, `TestdataFactory`, `@ExpectEvents`.
+    - After each `*Management` call the tests wait until its async events are processed (`EventsAwaitingAdvisor`). Use
+      `waitForEvents()` only after work that bypasses the services.
+    - The next test class with the same configuration reuses the Spring context (`spring.test.context.cache.maxSize=1`
+      in the root `pom.xml`), so restore any bean state a test changes (e.g. via `ReflectionTestUtils`).
     - Don't add test-only code to production classes (getters, setters, "package-private for tests" methods, extra
       parameters / branches used only by tests). Reach internals from the test, e.g. `ReflectionTestUtils`.
     - Document the test class with Javadoc `Feature: <Type> - <Component><br/>` and `Story: …` (see `CONTRIBUTING.md`).

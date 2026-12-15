@@ -40,7 +40,8 @@ class DmfTestConfiguration {
 
     @Bean
     Queue replyToQueue() {
-        return new Queue(ReplyToListener.REPLY_TO_QUEUE, false, false, true);
+        // durable - RabbitMQ 4 doesn't allow non-durable, non-exclusive queues
+        return new Queue(ReplyToListener.REPLY_TO_QUEUE, true, false, true);
     }
 
     @Bean

@@ -88,7 +88,7 @@ jobs:
 
     services:
       rabbitmq:
-        image: rabbitmq:3-management-alpine
+        image: rabbitmq:4-management-alpine
         env:
           RABBITMQ_DEFAULT_VHOST: /
           RABBITMQ_DEFAULT_USER: guest

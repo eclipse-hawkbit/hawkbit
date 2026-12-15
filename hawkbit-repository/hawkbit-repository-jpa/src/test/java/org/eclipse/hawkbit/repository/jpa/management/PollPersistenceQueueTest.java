@@ -194,7 +194,8 @@ class PollPersistenceQueueTest extends AbstractJpaIntegrationTest {
         final EntityManager original = (EntityManager) ReflectionTestUtils.getField(lastPollUpdater, "entityManager");
         final Thread runningFlush = new Thread(new DelegatingSecurityContextRunnable(() -> {
             try {
-                flush();
+                // not via flush() - holding the flush lock after the flush returns would make the resubmitted flush skip
+                ReflectionTestUtils.invokeMethod(lastPollUpdater, "flush");
             } catch (final Throwable e) {
                 failure.set(e);
             }

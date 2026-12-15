@@ -16,7 +16,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
+import com.github.benmanes.caffeine.cache.Ticker;
 import org.eclipse.hawkbit.context.AccessContext;
 import org.eclipse.hawkbit.repository.model.Action;
 import org.eclipse.hawkbit.repository.model.DistributionSet;
@@ -28,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder;
 import org.springframework.web.context.WebApplicationContext;
@@ -43,13 +47,16 @@ class DosFilterTest extends AbstractDDiApiIntegrationTest {
 
     private static final String X_FORWARDED_FOR = HawkbitSecurityProperties.Clients.X_FORWARDED_FOR;
 
+    // the time of the DoS filter - moved forward by the tests instead of sleeping
+    private final AtomicLong nanos = new AtomicLong();
+
     @Override
     protected DefaultMockMvcBuilder createMvcWebAppContext(final WebApplicationContext context) {
+        final DosFilter dosFilter = new DosFilter(
+                null, null, new DosFilter.Limits(10, 10), 10, null, "127\\.0\\.0\\.1|0:0:0:0:0:0:0:1", "(^192\\.168\\.)");
+        ReflectionTestUtils.setField(dosFilter, "ticker", (Ticker) nanos::get);
         // the client IP is resolved (from the X-Forwarded-For header, as is) by the legacy client address filter before the DoS filter
-        return super.createMvcWebAppContext(context)
-                .addFilter(new LegacyClientAddressFilter(X_FORWARDED_FOR))
-                .addFilter(new DosFilter(
-                        null, null, new DosFilter.Limits(10, 10), 10, null, "127\\.0\\.0\\.1|0:0:0:0:0:0:0:1", "(^192\\.168\\.)"));
+        return super.createMvcWebAppContext(context).addFilter(new LegacyClientAddressFilter(X_FORWARDED_FOR)).addFilter(dosFilter);
     }
 
     /**
@@ -111,12 +118,9 @@ class DosFilterTest extends AbstractDDiApiIntegrationTest {
      * Ensures that a relatively high number of READ requests is allowed if it is below the DoS detection threshold
      */
     @Test
-    // No idea how to get rid of the Thread.sleep here
-    @SuppressWarnings("squid:S2925")
     void acceptableGetLoad() throws Exception {
         for (int x = 0; x < 3; x++) {
-            // sleep for one second
-            waitMillis(1100);
+            nextSecond();
             for (int i = 0; i < 9; i++) {
                 mvc.perform(get("/{tenant}/controller/v1/4711", AccessContext.tenant())
                                 .header(X_FORWARDED_FOR, "10.0.0.1"))
@@ -154,15 +158,12 @@ class DosFilterTest extends AbstractDDiApiIntegrationTest {
      * Ensures that a relatively high number of WRITE requests is allowed if it is below the DoS detection threshold
      */
     @Test
-    // No idea how to get rid of the Thread.sleep here
-    @SuppressWarnings("squid:S2925")
     void acceptablePutPostLoad() throws Exception {
         final Long actionId = prepareDeploymentBase();
         final String feedback = getJsonProceedingDeploymentActionFeedback();
 
         for (int x = 0; x < 5; x++) {
-            // sleep for one second
-            waitMillis(1100);
+            nextSecond();
 
             for (int i = 0; i < 9; i++) {
                 mvc.perform(post("/{tenant}/controller/v1/4711/deploymentBase/" + actionId + "/feedback",
@@ -172,6 +173,11 @@ class DosFilterTest extends AbstractDDiApiIntegrationTest {
                         .andExpect(status().isOk());
             }
         }
+    }
+
+    // moves the filter time to the next one-second window
+    private void nextSecond() {
+        nanos.addAndGet(TimeUnit.MILLISECONDS.toNanos(1100));
     }
 
     private Long prepareDeploymentBase() {

@@ -62,13 +62,14 @@ public abstract class AbstractAmqpIntegrationTest extends AbstractIntegrationTes
         return dmfClient;
     }
 
-    private static final Duration AT_LEAST = Duration.ofMillis(Integer.getInteger("hawkbit.it.amqp.await.atLeastMs", 100));
-    private static final Duration POLL_INTERVAL = Duration.ofMillis(Integer.getInteger("hawkbit.it.amqp.await.pollIntervalMs", 200));
+    private static final Duration AT_LEAST = Duration.ofMillis(Integer.getInteger("hawkbit.it.amqp.await.atLeastMs", 0));
+    private static final Duration POLL_INTERVAL = Duration.ofMillis(Integer.getInteger("hawkbit.it.amqp.await.pollIntervalMs", 20));
     private static final Duration TIMEOUT = Duration.ofMillis(Integer.getInteger("hawkbit.it.amqp.await.timeoutMs", 5000));
 
     @Override
     protected ConditionFactory await() {
-        return Awaitility.await().atLeast(AT_LEAST).pollInterval(POLL_INTERVAL).atMost(TIMEOUT);
+        final ConditionFactory await = Awaitility.await().pollDelay(Duration.ZERO).pollInterval(POLL_INTERVAL).atMost(TIMEOUT);
+        return AT_LEAST.isZero() ? await : await.atLeast(AT_LEAST);
     }
 
     protected Message createMessage(final Object payload, final MessageProperties messageProperties) {

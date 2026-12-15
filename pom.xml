@@ -620,6 +620,11 @@
                         <reuseForks>true</reuseForks>
                         <forkCount>${surefire.forkcount}</forkCount>
                         <argLine>${jacoco.agent.args} ${surefire.jvm.args}</argLine>
+                        <systemPropertyVariables>
+                            <!-- reuse the test context only by the next test classes with the same configuration - the static
+                                 holders (e.g. EventPublisherHolder) are bound to the last started context -->
+                            <spring.test.context.cache.maxSize>1</spring.test.context.cache.maxSize>
+                        </systemPropertyVariables>
                         <excludes>
                             <exclude>**/Abstract*.java</exclude>
                         </excludes>

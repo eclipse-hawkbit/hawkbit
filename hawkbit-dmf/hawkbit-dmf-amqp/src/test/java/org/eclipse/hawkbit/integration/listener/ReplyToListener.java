@@ -13,8 +13,8 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.EnumMap;
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -30,10 +30,11 @@ public class ReplyToListener implements TestRabbitListener {
     public static final String LISTENER_ID = "replyto";
     public static final String REPLY_TO_QUEUE = "reply_queue";
 
-    private final Map<EventTopic, List<Message>> eventMessages = new EnumMap<>(EventTopic.class);
-    private final List<EventTopic> eventMessageTopics = new ArrayList<>();
-    private final Map<String, Message> deleteMessages = new HashMap<>();
-    private final Map<String, Message> pingResponseMessages = new HashMap<>();
+    // written by the listener thread, read by the test thread
+    private final Map<EventTopic, List<Message>> eventMessages = new ConcurrentHashMap<>();
+    private final List<EventTopic> eventMessageTopics = new CopyOnWriteArrayList<>();
+    private final Map<String, Message> deleteMessages = new ConcurrentHashMap<>();
+    private final Map<String, Message> pingResponseMessages = new ConcurrentHashMap<>();
 
     @Override
     @RabbitListener(id = LISTENER_ID, queues = REPLY_TO_QUEUE)

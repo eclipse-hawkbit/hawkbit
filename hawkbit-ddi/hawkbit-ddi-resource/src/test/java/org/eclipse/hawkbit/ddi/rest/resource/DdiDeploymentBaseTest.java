@@ -207,8 +207,9 @@ class DdiDeploymentBaseTest extends AbstractDDiApiIntegrationTest {
         final Target target = testdataFactory.createTarget(DEFAULT_CONTROLLER_ID);
         final DistributionSet ds = testdataFactory.createDistributionSet("", true);
 
+        final long forcedTime = System.currentTimeMillis() + 1_000;
         final Long actionId = getFirstAssignedActionId(assignDistributionSet(
-                ds.getId(), target.getControllerId(), ActionType.TIMEFORCED, System.currentTimeMillis() + 2_000));
+                ds.getId(), target.getControllerId(), ActionType.TIMEFORCED, forcedTime));
 
         MvcResult mvcResult = performGet(CONTROLLER_BASE, MediaTypes.HAL_JSON, status().isOk(), tenant(), DEFAULT_CONTROLLER_ID).andReturn();
 
@@ -222,7 +223,7 @@ class DdiDeploymentBaseTest extends AbstractDDiApiIntegrationTest {
                 .startsWith(deploymentBaseLink(DEFAULT_CONTROLLER_ID, actionId.toString()));
 
         // After the time is over we should see a new etag
-        TimeUnit.MILLISECONDS.sleep(2_000);
+        TimeUnit.MILLISECONDS.sleep(Math.max(0, forcedTime - System.currentTimeMillis() + 1));
 
         mvcResult = performGet(CONTROLLER_BASE, MediaTypes.HAL_JSON, status().isOk(), tenant(), DEFAULT_CONTROLLER_ID).andReturn();
 
