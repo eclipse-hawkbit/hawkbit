@@ -18,8 +18,8 @@ permissions:
 
 env:
   # keep in sync with the IntelliJ IDEA version used locally for formatting (see CONTRIBUTING.md)
-  IDEA_VERSION: '2026.2.3'
-  IDEA_SHA256: '68751c8ae4d49407251cd197df795fbed91b6fdc85d10c73c4649a99e496ab37'
+  IDEA_VERSION: '2026.3.1'
+  IDEA_SHA256: '4c7d26bd9241e188f6a419c22d22ce08510fd0a769489573626987bed15ea4f5'
 
 jobs:
   style_check:
