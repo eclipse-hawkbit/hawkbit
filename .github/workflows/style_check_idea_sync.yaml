@@ -1,0 +1,88 @@
+name: Style Check - IntelliJ IDEA Version
+
+# Daily check if a newer IntelliJ IDEA than the one pinned in style_check.yaml (IDEA_VERSION) is released. Keeps one issue
+# (label idea-update) up to date while a newer version is available and closes it when the pinned version is the latest.
+# Doesn't check out or run repository code - reads style_check.yaml via the API.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * *"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  idea_sync:
+    # not on forks
+    if: github.repository == 'eclipse-hawkbit/hawkbit'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check IntelliJ IDEA version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          LABEL: idea-update
+        run: |
+          set -euo pipefail
+
+          # default branch
+          CURRENT=$(gh api "repos/$GH_REPO/contents/.github/workflows/style_check.yaml" \
+            --jq .content | base64 -d | sed -nE "s/^[[:space:]]*IDEA_VERSION: '([^']+)'.*/\1/p")
+          RELEASE=$(curl -fsSL --max-time 30 'https://data.services.jetbrains.com/products/releases?code=IIU&latest=true&type=release') || true
+          LATEST=$(jq -r '.IIU[0].version // empty' <<< "$RELEASE" 2>/dev/null) || true
+          CHECKSUM_LINK=$(jq -r '.IIU[0].downloads.linux.checksumLink // empty' <<< "$RELEASE" 2>/dev/null) || true
+          # the API values go into URLs and the issue - only well-formed ones
+          if ! [[ "$CURRENT" =~ ^[0-9]+(\.[0-9]+)+$ && "$LATEST" =~ ^[0-9]+(\.[0-9]+)+$ ]]; then
+            echo "::warning::Couldn't resolve the versions (pinned: '$CURRENT', latest: '$LATEST') - nothing changed"
+            exit 0
+          fi
+          if ! [[ "$CHECKSUM_LINK" =~ ^https://download\.jetbrains\.com/[A-Za-z0-9._/-]+\.sha256$ ]]; then
+            CHECKSUM_LINK=""
+          fi
+          echo "Pinned IntelliJ IDEA: $CURRENT, latest release: $LATEST"
+
+          ISSUE=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')
+
+          # the latest isn't newer than the pinned one - close an open issue
+          if [ "$(printf '%s\n%s\n' "$CURRENT" "$LATEST" | sort -V | tail -n1)" = "$CURRENT" ]; then
+            if [ -n "$ISSUE" ]; then
+              gh issue close "$ISSUE" --comment "style_check.yaml uses IntelliJ IDEA $CURRENT - up to date."
+            fi
+            exit 0
+          fi
+
+          SHA256=""
+          if [ -n "$CHECKSUM_LINK" ]; then
+            SHA256=$(curl -fsSL --max-time 30 "$CHECKSUM_LINK" | cut -d' ' -f1) || true
+            [[ "$SHA256" =~ ^[0-9a-f]{64}$ ]] || SHA256=""
+          fi
+          TITLE="Style check: IntelliJ IDEA $LATEST is available (used: $CURRENT)"
+          BODY_FILE="$RUNNER_TEMP/idea-update.md"
+          cat > "$BODY_FILE" <<EOF
+          A newer IntelliJ IDEA is released. The style check (\`.github/workflows/style_check.yaml\`) uses \`$CURRENT\`.
+
+          To update, set in \`style_check.yaml\`:
+          \`\`\`yaml
+          IDEA_VERSION: '$LATEST'
+          IDEA_SHA256: '${SHA256:-<see the checksum link below>}'
+          \`\`\`
+          and use the same version locally: format with \`mvn validate -PideaFormat -Didea.format.args=--format\` (check with
+          \`mvn validate -PideaFormat\`) - the formatter output may differ between versions.
+
+          Official sources:
+          - Releases and SHA-256 checksums: https://www.jetbrains.com/idea/download/other/
+          - What's new: https://www.jetbrains.com/idea/whatsnew/
+          - Checksum of $LATEST: ${CHECKSUM_LINK:-see the releases page}
+
+          _Maintained by \`.github/workflows/style_check_idea_sync.yaml\` - closed automatically when the version is updated._
+          EOF
+
+          if [ -n "$ISSUE" ]; then
+            gh issue edit "$ISSUE" --title "$TITLE" --body-file "$BODY_FILE"
+          else
+            gh label create "$LABEL" --color 0E8A16 --description "Newer IntelliJ IDEA for the style check" 2>/dev/null || true
+            gh issue create --title "$TITLE" --body-file "$BODY_FILE" --label "$LABEL"
+          fi

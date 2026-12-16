@@ -1,24 +1,36 @@
 # Security Policy
 
-Eclipse hawkBit follows the [Eclipse Foundation Security Policy](https://www.eclipse.org/security/policy.php).
-Vulnerabilities are tracked by the hawkBit project leads, in cooperation with the Eclipse security team. Fixing
-vulnerabilities is taken care of by the hawkBit project committers, with assistance and guidance of the security team.
+This Eclipse Foundation Project adheres to
+the [Eclipse Foundation Vulnerability Reporting Policy](https://www.eclipse.org/security/policy/).
+
+## How To Report a Vulnerability
+
+If you think you have found a vulnerability in this repository, please report it to us through coordinated disclosure.
+
+**Please do not report security vulnerabilities through public issues, discussions, or change requests.**
+
+Instead, report a [vulnerability](https://github.com/eclipse-hawkbit/hawkbit/security/advisories/new) directly via
+private vulnerability reporting on GitHub.
+
+You can find more information about reporting and disclosure at
+the [Eclipse Foundation Security page](https://www.eclipse.org/security/).
+
+Please include as much of the information listed below as you can to help us better understand and resolve the issue:
+
+* The type of issue (e.g., buffer overflow, SQL injection, or cross-site scripting)
+* Affected version(s)
+* Impact of the issue, including how an attacker might exploit the issue
+* Step-by-step instructions to reproduce the issue
+* The location of the affected source code (tag/branch/commit or direct URL)
+* Full paths of source file(s) related to the manifestation of the issue
+* Configuration required to reproduce the issue
+* Log files that are related to this issue (if possible)
+* Proof-of-concept or exploit code (if possible)
+
+This information will help us triage your report more quickly.
 
 ## Supported Versions
 
-These versions of Eclipse hawkBit are currently being supported with security updates.
+Supported versions are:
 
-| Version | Supported          |
-|---------|--------------------|
-| 1.x   | :white_check_mark: |
-
-## Reporting a Vulnerability
-
-If you identify a potential vulnerability, **DO NOT** publicly disclose it immediately! Instead, give the Eclipse
-hawkBit team sufficient time to investigate and address the issue appropriately.
-So, please **DO NOT** report your finding using GitHub issues. Instead, please submit your report
-through [hawkBit GitHub Security](https://github.com/eclipse-hawkbit/hawkbit/security) using the
-`Report a vulnerability` feature.
-
-_For further information regarding the responsible disclosure of security vulnerabilities within the Eclipse Foundation,
-please refer to  [Security at the Eclipse Foundation](https://eclipse.org/security)._
+* 1.x

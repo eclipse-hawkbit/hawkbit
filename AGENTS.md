@@ -30,7 +30,8 @@ There is no Maven wrapper, so use the system `mvn`.
 
 CI (`.github/workflows/reusable_workflow_verify.yaml`) runs `license:check`, then
 `mvn clean verify javadoc:javadoc -PgenerateTestReport -T 1C` against H2 or PostgreSQL × EclipseLink or Hibernate.
-`style_check.yaml` runs the format check (`scripts/IdeaFormat`).
+`style_check.yaml` runs the format check (`scripts/IdeaFormat`) with a pinned IntelliJ IDEA (`IDEA_VERSION`); the daily
+`style_check_idea_sync.yaml` keeps an issue (label `idea-update`) open while a newer version is available.
 
 ## Layout
 
