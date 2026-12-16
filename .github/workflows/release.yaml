@@ -85,6 +85,8 @@ jobs:
 
     permissions:
       contents: read
+      # OIDC token for the SBOM upload
+      id-token: write
 
     services:
       rabbitmq:
@@ -131,3 +133,20 @@ jobs:
           MAVEN_PASSWORD: ${{ secrets.CENTRAL_SONATYPE_TOKEN_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: mvn deploy -DskipTests -Ppublish "-Drevision=$REVISION" "-DskipPublishing=$DRY_RUN" --batch-mode
+
+      # one aggregated CycloneDX SBOM (target/bom.json) of all published modules, test scope excluded
+      - name: Generate SBOM
+        env:
+          REVISION: ${{ inputs.revision }}
+        run: mvn org.cyclonedx:cyclonedx-maven-plugin:makeAggregateBom -DoutputFormat=json -DoutputName=bom "-Drevision=$REVISION" --batch-mode
+
+      # to the Eclipse Foundation SBOM registry (https://sbom.eclipse.org), authenticated via OIDC (upload permission
+      # for the product name is granted by the Eclipse Foundation)
+      - name: Upload SBOM
+        if: inputs.revision != '0-SNAPSHOT' && !inputs.dry_run
+        # upload-sbom/v1.0.0
+        uses: eclipse-csi/workflows/upload-sbom@d2d3dbbc0a1907f41892c1698b3c6353235c87cb
+        with:
+          sbom-file: target/bom.json
+          product-name: eclipse-hawkbit
+          product-version: ${{ inputs.revision }}

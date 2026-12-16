@@ -34,3 +34,8 @@ This information will help us triage your report more quickly.
 Supported versions are:
 
 * 1.x
+
+## Software Bill of Materials (SBOM)
+
+A [CycloneDX](https://cyclonedx.org) SBOM of each release (all published modules, product `eclipse-hawkbit`) is
+available in the [Eclipse Foundation SBOM registry](https://sbom.eclipse.org).
