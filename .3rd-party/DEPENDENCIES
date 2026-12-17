@@ -206,9 +206,9 @@ maven/mavencentral/org.skyscreamer/jsonassert/1.5.3, Apache-2.0, approved, clear
 maven/mavencentral/org.slf4j/jul-to-slf4j/2.0.20, MIT, approved, #7698
 maven/mavencentral/org.slf4j/slf4j-api/2.0.20, MIT, approved, #5915
 maven/mavencentral/org.snakeyaml/snakeyaml-engine/3.0.1, Apache-2.0, approved, clearlydefined
-maven/mavencentral/org.springdoc/springdoc-openapi-starter-common/3.2.1, Apache-2.0, approved, #32744
-maven/mavencentral/org.springdoc/springdoc-openapi-starter-webmvc-api/3.2.1, Apache-2.0, approved, #32741
-maven/mavencentral/org.springdoc/springdoc-openapi-starter-webmvc-ui/3.2.1, Apache-2.0, approved, #32745
+maven/mavencentral/org.springdoc/springdoc-openapi-starter-common/3.3.0, , restricted, clearlydefined
+maven/mavencentral/org.springdoc/springdoc-openapi-starter-webmvc-api/3.3.0, , restricted, clearlydefined
+maven/mavencentral/org.springdoc/springdoc-openapi-starter-webmvc-ui/3.3.0, , restricted, clearlydefined
 maven/mavencentral/org.springframework.ai/mcp-spring-webmvc/2.1.0, Apache-2.0, approved, #33994
 maven/mavencentral/org.springframework.ai/spring-ai-autoconfigure-mcp-server-common/2.1.0, Apache-2.0, approved, #34025
 maven/mavencentral/org.springframework.ai/spring-ai-autoconfigure-mcp-server-webmvc/2.1.0, Apache-2.0, approved, #34033
@@ -337,7 +337,7 @@ maven/mavencentral/org.springframework/spring-web/7.1.0, Apache-2.0, approved, #
 maven/mavencentral/org.springframework/spring-webflux/7.1.0, Apache-2.0, approved, #33947
 maven/mavencentral/org.springframework/spring-webmvc/7.1.0, Apache-2.0, approved, #33957
 maven/mavencentral/org.springframework/spring-websocket/7.1.0, Apache-2.0, approved, #34028
-maven/mavencentral/org.webjars/swagger-ui/5.35.1, Apache-2.0 AND BSD-3-Clause AND MIT AND MPL-2.0, approved, #34042
+maven/mavencentral/org.webjars/swagger-ui/5.36.0, , restricted, clearlydefined
 maven/mavencentral/org.webjars/webjars-locator-lite/1.1.5, MIT, approved, #24484
 maven/mavencentral/org.xmlunit/xmlunit-core/2.14.0, Apache-2.0, approved, #31335
 maven/mavencentral/org.yaml/snakeyaml/2.7, Apache-2.0, approved, #30566
