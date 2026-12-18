@@ -11,13 +11,19 @@ package org.eclipse.hawkbit.repository.jpa.management;
 
 import static org.eclipse.hawkbit.repository.jpa.executor.AfterTransactionCommitExecutor.afterCommit;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.time.Duration;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import jakarta.persistence.EntityManager;
 
 import lombok.extern.slf4j.Slf4j;
+import org.eclipse.hawkbit.artifact.AbstractArtifactStorage;
 import org.eclipse.hawkbit.artifact.ArtifactStorage;
 import org.eclipse.hawkbit.artifact.encryption.ArtifactEncryptionService;
 import org.eclipse.hawkbit.artifact.exception.ArtifactBinaryNotFoundException;
@@ -50,19 +56,24 @@ import org.eclipse.hawkbit.repository.jpa.utils.QuotaHelper;
 import org.eclipse.hawkbit.repository.model.Artifact;
 import org.eclipse.hawkbit.repository.model.ArtifactUpload;
 import org.eclipse.hawkbit.repository.model.SoftwareModule;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.core.retry.RetryPolicy;
+import org.springframework.core.retry.RetryTemplate;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.function.SingletonSupplier;
 import org.springframework.validation.annotation.Validated;
 
 /**
  * JPA based {@link ArtifactManagement} implementation.
  */
 @Slf4j
-@Transactional(readOnly = true)
 @Validated
 @Service
 @ConditionalOnBooleanProperty(prefix = "hawkbit.jpa", name = { "enabled", "artifact-management" }, matchIfMissing = true)
@@ -74,6 +85,8 @@ public class JpaArtifactManagement implements ArtifactManagement {
     private final EntityManager entityManager;
     private final PlatformTransactionManager txManager;
     private final QuotaManagement quotaManagement;
+    private final TransactionTemplate artifactTransaction;
+    private final RetryTemplate artifactRetry;
 
     protected JpaArtifactManagement(
             final ArtifactRepository artifactRepository,
@@ -81,23 +94,59 @@ public class JpaArtifactManagement implements ArtifactManagement {
             final SoftwareModuleRepository softwareModuleRepository,
             final EntityManager entityManager,
             final PlatformTransactionManager txManager,
-            final QuotaManagement quotaManagement) {
+            final QuotaManagement quotaManagement,
+            @Value(Constants.RETRY_MAX) final long maxRetries,
+            @Value(Constants.RETRY_DELAY) final long retryDelay) {
         this.artifactRepository = artifactRepository;
         this.artifactStorage = artifactStorage.orElse(null);
         this.softwareModuleRepository = softwareModuleRepository;
         this.entityManager = entityManager;
         this.txManager = txManager;
         this.quotaManagement = quotaManagement;
+        artifactTransaction = new TransactionTemplate(txManager);
+        artifactRetry = new RetryTemplate(RetryPolicy.builder()
+                .includes(ConcurrencyFailureException.class)
+                .excludes(ArtifactUploadFailedException.class)
+                .maxRetries(maxRetries)
+                .delay(Duration.ofMillis(retryDelay))
+                .build());
     }
 
     @Override
-    @Transactional
-    @Retryable(includes = ConcurrencyFailureException.class, maxRetriesString = Constants.RETRY_MAX, delayString = Constants.RETRY_DELAY)
     public Artifact create(final ArtifactUpload artifactUpload) {
         if (artifactStorage == null) {
             throw new UnsupportedOperationException();
         }
 
+        final File file = AbstractArtifactStorage.createTempFile(false);
+        try {
+            // Cache only a complete copy. Module checks still run in every transaction.
+            final Supplier<File> content = SingletonSupplier.of(() -> stageUpload(artifactUpload, file));
+            final Supplier<Artifact> attempt = () -> artifactTransaction.execute(_ -> createAttempt(artifactUpload, content));
+            // A caller-owned transaction cannot be restarted here.
+            return TransactionSynchronizationManager.isActualTransactionActive() ? attempt.get() : artifactRetry.invoke(attempt);
+        } finally {
+            try {
+                Files.deleteIfExists(file.toPath());
+            } catch (final IOException e) {
+                log.warn("Could not delete upload temporary file {}", file, e);
+            }
+        }
+    }
+
+    private Artifact createAttempt(final ArtifactUpload request, final Supplier<File> content) {
+        final JpaSoftwareModule module = validateAndTouch(request);
+        final File file = content.get();
+        try (final InputStream stream = Files.newInputStream(file.toPath())) {
+            return create(module, new ArtifactUpload(
+                    stream, request.contentType(), file.length(), request.hash(),
+                    module.getId(), request.filename(), request.overrideExisting()));
+        } catch (final IOException e) {
+            throw new ArtifactUploadFailedException(e);
+        }
+    }
+
+    private JpaSoftwareModule validateAndTouch(final ArtifactUpload artifactUpload) {
         final long moduleId = artifactUpload.moduleId();
         QuotaHelper.assertAssignmentQuota(
                 moduleId, 1, quotaManagement.getMaxArtifactsPerSoftwareModule(),
@@ -114,29 +163,33 @@ public class JpaArtifactManagement implements ArtifactManagement {
         }
 
         final String filename = artifactUpload.filename();
-        final Artifact existing = softwareModule.getArtifactByFilename(filename).orElse(null);
-        if (existing != null) {
-            if (artifactUpload.overrideExisting()) {
-                log.debug("overriding existing artifact with new filename {}", filename);
-            } else {
-                throw new EntityAlreadyExistsException("File with that name already exists in the Software Module");
-            }
+        if (!artifactUpload.overrideExisting() && softwareModule.getArtifactByFilename(filename).isPresent()) {
+            throw new EntityAlreadyExistsException("File with that name already exists in the Software Module");
         }
 
-        // touch it to update the lock revision because we are modifying the DS indirectly, it will, also check UPDATE access
-        JpaManagementHelper.touch(entityManager, softwareModuleRepository, softwareModule);
+        // Update the lock revision and check UPDATE access before consuming the request.
+        return JpaManagementHelper.touch(entityManager, softwareModuleRepository, softwareModule);
+    }
 
-        final StoredArtifactInfo artifact = storeArtifact(artifactUpload, softwareModule.isEncrypted());
+    private Artifact create(final JpaSoftwareModule softwareModule, final ArtifactUpload artifactUpload) {
+        final String filename = artifactUpload.filename();
+        final Artifact existing = artifactUpload.overrideExisting() ? softwareModule.getArtifactByFilename(filename).orElse(null) : null;
+        final StoredArtifactInfo artifact = storeArtifact(artifactUpload);
         try {
             return storeArtifactMetadata(softwareModule, filename, artifact.getHashes(), artifact.getSize(), existing);
-        } catch (final Exception e) {
-            artifactStorage.deleteBySha1(AccessContext.tenant(), artifact.getHashes().sha1());
-            throw e;
+        } catch (final RuntimeException failure) {
+            try {
+                deleteUnreferencedBinary(artifact.getHashes().sha1());
+            } catch (final RuntimeException cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
         }
     }
 
     @SuppressWarnings("java:S2201") // java:S2201 - the idea is to just check if the artifact exists
     @Override
+    @Transactional(readOnly = true)
     public ArtifactStream getArtifactStream(final String sha1Hash, final long softwareModuleId, final boolean isEncrypted) {
         if (artifactStorage == null) {
             throw new UnsupportedOperationException();
@@ -195,11 +248,14 @@ public class JpaArtifactManagement implements ArtifactManagement {
      * @param sha1Hash no longer needed
      */
     void clearArtifactBinary(final String sha1Hash) {
+        deleteUnreferencedBinary(sha1Hash);
+    }
+
+    private void deleteUnreferencedBinary(final String sha1Hash) {
         DeploymentHelper.runInNewTransaction("clearArtifactBinary", status -> {
             // countBySha1HashAndTenantAndSoftwareModuleDeletedIsFalse will skip ACM checks and will return total count as it should be
             if (artifactRepository.countBySha1HashAndTenantAndSoftwareModuleDeletedIsFalse(sha1Hash, AccessContext.tenant()) <= 0) {
-                // removes the real artifact ONLY AFTER the delete of artifact or software module
-                // in local history has passed successfully (caller has permission and no errors)
+                // A failed upload may share its binary with another committed artifact.
                 afterCommit(() -> {
                     try {
                         log.debug("deleting artifact from repository {}", sha1Hash);
@@ -213,15 +269,29 @@ public class JpaArtifactManagement implements ArtifactManagement {
         }, txManager);
     }
 
-    private StoredArtifactInfo storeArtifact(final ArtifactUpload artifactUpload, final boolean isSmEncrypted) {
-        final InputStream stream = artifactUpload.inputStream();
-        try (final InputStream wrappedStream = wrapInQuotaStream(
-                isSmEncrypted ? ArtifactEncryptionService.getInstance().encryptArtifact(artifactUpload.moduleId(), stream) : stream)) {
+    private File stageUpload(final ArtifactUpload request, final File file) {
+        final long maxSize = quotaManagement.getMaxArtifactSize();
+        final long storageLeft = quotaManagement.getMaxArtifactStorage() - artifactRepository.sumOfNonDeletedArtifactSize().orElse(0L);
+        // The validated module is already managed by this transaction. Count the bytes that will actually be stored.
+        final boolean encrypted = entityManager.getReference(JpaSoftwareModule.class, request.moduleId()).isEncrypted();
+        try (final InputStream input = new FileSizeAndStorageQuotaCheckingInputStream(
+                encrypted ? ArtifactEncryptionService.getInstance().encryptArtifact(request.moduleId(), request.inputStream())
+                        : request.inputStream(),
+                maxSize, storageLeft);
+                final OutputStream output = Files.newOutputStream(file.toPath())) {
+            input.transferTo(output);
+            return file;
+        } catch (final IOException | ConcurrencyFailureException e) {
+            throw new ArtifactUploadFailedException(e);
+        }
+    }
+
+    private StoredArtifactInfo storeArtifact(final ArtifactUpload artifactUpload) {
+        try {
             return artifactStorage.store(
-                    AccessContext.tenant(),
-                    wrappedStream, artifactUpload.filename(),
+                    AccessContext.tenant(), artifactUpload.inputStream(), artifactUpload.filename(),
                     artifactUpload.contentType(), artifactUpload.hash());
-        } catch (final ArtifactStoreException | IOException e) {
+        } catch (final ArtifactStoreException e) {
             throw new ArtifactUploadFailedException(e);
         } catch (final HashNotMatchException e) {
             if (e.getHashFunction().equals(HashNotMatchException.SHA1)) {
@@ -232,15 +302,6 @@ public class JpaArtifactManagement implements ArtifactManagement {
                 throw new InvalidMd5HashException(e.getMessage(), e);
             }
         }
-    }
-
-    private InputStream wrapInQuotaStream(final InputStream in) {
-        final long maxArtifactSize = quotaManagement.getMaxArtifactSize();
-
-        final long currentlyUsed = artifactRepository.sumOfNonDeletedArtifactSize().orElse(0L);
-        final long maxArtifactSizeTotal = quotaManagement.getMaxArtifactStorage();
-
-        return new FileSizeAndStorageQuotaCheckingInputStream(in, maxArtifactSize, maxArtifactSizeTotal - currentlyUsed);
     }
 
     private Artifact storeArtifactMetadata(
