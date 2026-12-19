@@ -112,6 +112,36 @@ class DdiDeploymentBaseTest extends AbstractDDiApiIntegrationTest {
                 status().isOk());
     }
 
+    @Test
+    void requestingDeploymentBaseForFinishedActionDoesNotChangeItsStatus() throws Exception {
+        final Target target = testdataFactory.createTarget();
+        final DistributionSet distributionSet = testdataFactory.createDistributionSet("");
+
+        assignDistributionSet(distributionSet.getId(), target.getName());
+
+        final Action action = deploymentManagement
+                .findActiveActionsByTarget(target.getControllerId(), PAGE)
+                .getContent().get(0);
+
+        // Retrieve deployment base
+        performGet(DEPLOYMENT_BASE, APPLICATION_JSON, status().isOk(),
+                tenant(), target.getControllerId(), action.getId().toString());
+
+        // Finish the action
+        postDeploymentFeedback(target.getControllerId(), action.getId(),
+                getJsonClosedDeploymentActionFeedback(), status().isOk());
+
+        assertThat(actionRepository.findById(action.getId()).orElseThrow().getStatus())
+                .isEqualTo(Status.FINISHED);
+
+        // Requesting deployment base again must not change the finished action
+        performGet(DEPLOYMENT_BASE, APPLICATION_JSON, status().isOk(),
+                tenant(), target.getControllerId(), action.getId().toString());
+
+        assertThat(actionRepository.findById(action.getId()).orElseThrow().getStatus())
+                .isEqualTo(Status.FINISHED);
+    }
+
     /**
      * Ensures that artifacts are not found, when software module does not exists.
      */
