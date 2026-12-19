@@ -96,7 +96,9 @@ public class HawkbitUiApp implements AppShellConfigurator {
     private static final ErrorDecoder DEFAULT_ERROR_DECODER = new ErrorDecoder.Default();
     private static final ErrorDecoder ERROR_DECODER = (methodKey, response) -> {
         final Exception e = DEFAULT_ERROR_DECODER.decode(methodKey, response);
-        Utils.errorNotification(e);
+        if (HawkbitMgmtClient.shouldNotifyOnError()) {
+            Utils.errorNotification(e);
+        }
         return e;
     };
 

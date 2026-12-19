@@ -55,6 +55,25 @@ configured in the hawkBit server, not in the UI (see [Authorization](authorizati
 
 ---
 
+### Target filters
+
+In the Targets view, switch to the raw filter to enter a [FIQL / RSQL query](query-parameters.md). Suggestions include
+fields, operators, logical connectors and update statuses. Move the caret into an existing condition to edit it.
+Use the arrow keys to highlight a suggestion. Enter accepts the highlighted suggestion, or applies the filter
+immediately when no suggestion is highlighted. Tab accepts the highlighted suggestion and moves focus. Escape closes
+the list.
+
+After two characters, the field looks up matching target names and controller IDs. It also suggests assigned and
+installed distribution-set names and versions if you have permission to read distribution sets. Each lookup checks
+up to 20 results. Type more characters, including spaces, to narrow the matches. Selected values are quoted and
+escaped automatically.
+
+After a short pause, valid edits update the results automatically. The field shows an explanation when the expression
+is incomplete or invalid, and the last successful results stay visible. Use Search or Enter to apply immediately and
+put the query in the URL. Reset clears the filter and removes the query from the URL.
+
+---
+
 ### Configuration
 
 | Property                                        | Description                                  | Default                 |

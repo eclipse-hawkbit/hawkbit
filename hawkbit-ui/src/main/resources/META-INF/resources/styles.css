@@ -24,3 +24,55 @@ vaadin-grid::part(selected-row) {
     background-image: linear-gradient(var(--lumo-primary-color-10pct), var(--lumo-primary-color-10pct));
     background-color: var(--lumo-base-color);
 }
+
+.target-filter-editor {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+.target-filter-popup {
+    position: absolute;
+    z-index: 3;
+    inset-inline: 0;
+    max-height: 15rem;
+    overflow: auto;
+    background: var(--lumo-base-color);
+    border: 1px solid var(--lumo-contrast-20pct);
+    border-radius: var(--lumo-border-radius-m);
+    box-shadow: var(--lumo-box-shadow-s);
+}
+
+.target-filter-popup [role="option"] {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--lumo-space-xs);
+    padding: var(--lumo-space-xs) var(--lumo-space-s);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.target-filter-popup [role="option"]:hover,
+.target-filter-popup [aria-selected="true"] {
+    background: var(--lumo-primary-color-10pct);
+}
+
+.target-filter-popup small,
+.target-filter-hint,
+.target-filter-status {
+    color: var(--lumo-secondary-text-color);
+    font-size: var(--lumo-font-size-s);
+}
+
+.target-filter-hint:not(:empty) {
+    padding: var(--lumo-space-xs) var(--lumo-space-s);
+}
+
+.target-filter-status {
+    overflow-wrap: anywhere;
+}
+
+.target-filter-status[data-invalid] {
+    color: var(--lumo-error-text-color);
+}

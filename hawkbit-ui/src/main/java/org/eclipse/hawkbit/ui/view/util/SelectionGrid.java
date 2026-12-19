@@ -21,6 +21,7 @@ import java.util.stream.Stream;
 import com.vaadin.flow.component.grid.Grid;
 import com.vaadin.flow.component.grid.GridVariant;
 import com.vaadin.flow.data.provider.Query;
+import com.vaadin.flow.data.provider.QuerySortOrder;
 import com.vaadin.flow.theme.lumo.LumoUtility;
 
 // id type shall have proper equals and hashCode - i.e. eligible hash set element
@@ -36,6 +37,7 @@ public final class SelectionGrid<T, ID> extends Grid<T> {
 
     private volatile String rsqlFilter;
     private transient T highlightedItem;
+    private transient FirstPage<T> firstPage;
 
     public SelectionGrid(
             final EntityRepresentation<T, ID> entityRepresentation) {
@@ -60,7 +62,7 @@ public final class SelectionGrid<T, ID> extends Grid<T> {
         entityRepresentation.addColumns(this);
         if (queryFn != null) {
             setItems(query -> {
-                final Stream<T> fetch = queryFn.apply(query, rsqlFilter);
+                final Stream<T> fetch = fetch(query, queryFn);
                 final Set<T> selected = getSelectedItems();
                 if (selected == null || selected.isEmpty()) {
                     final List<T> fetchList = fetch.toList();
@@ -80,6 +82,7 @@ public final class SelectionGrid<T, ID> extends Grid<T> {
 
     public void setRsqlFilter(final String rsqlFilter, boolean refreshGrid) {
         if (!Objects.equals(this.rsqlFilter, rsqlFilter)) {
+            firstPage = null;
             this.rsqlFilter = rsqlFilter;
             if (refreshGrid)
                 refreshGrid(true);
@@ -87,6 +90,7 @@ public final class SelectionGrid<T, ID> extends Grid<T> {
     }
 
     public void refreshGrid(final boolean keepSelection) {
+        firstPage = null;
         if (keepSelection) {
             final Set<T> selected = getSelectedItems();
             getDataProvider().refreshAll();
@@ -97,6 +101,42 @@ public final class SelectionGrid<T, ID> extends Grid<T> {
             deselectAll();
             getDataProvider().refreshAll();
         }
+    }
+
+    /**
+     * Fetches the first page before changing the active filter. A failed fetch leaves the old results in place.
+     */
+    public void applyRsqlFilter(final String filter, final Function<Query<T, Void>, Stream<T>> fetchPage) {
+        if (Objects.equals(rsqlFilter, filter)) {
+            return;
+        }
+        final List<QuerySortOrder> sortOrders = List.copyOf(getDataCommunicator().getBackEndSorting());
+        final int limit = getPageSize();
+        final List<T> items;
+        try (Stream<T> fetched = fetchPage.apply(new Query<>(0, limit, sortOrders, null, null))) {
+            items = fetched.toList();
+        }
+        setRsqlFilter(filter, true);
+        firstPage = new FirstPage<>(items, limit, sortOrders);
+        scrollToStart();
+    }
+
+    private Stream<T> fetch(final Query<T, Void> query, final BiFunction<Query<T, Void>, String, Stream<T>> queryFn) {
+        final FirstPage<T> page = firstPage;
+        firstPage = null;
+        if (page == null || !page.sortOrders().equals(query.getSortOrders()) || query.getOffset() >= page.limit()) {
+            return queryFn.apply(query, rsqlFilter);
+        }
+        final Stream<T> prepared = page.items().stream().skip(query.getOffset()).limit(query.getLimit());
+        final int remaining = query.getRequestedRangeEnd() - page.limit();
+        if (page.items().size() < page.limit() || remaining <= 0) {
+            return prepared;
+        }
+        return Stream.concat(prepared, queryFn.apply(new Query<>(page.limit(), remaining,
+                query.getSortOrders(), query.getInMemorySorting(), null), rsqlFilter));
+    }
+
+    private record FirstPage<T>(List<T> items, int limit, List<QuerySortOrder> sortOrders) {
     }
 
     /**

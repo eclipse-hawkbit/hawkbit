@@ -8,6 +8,9 @@ Feign clients (`hawkbit-sdk-commons` + `hawkbit-mgmt-api`). It has no direct DB 
 - Build: `mvn -pl hawkbit-ui -am install -DskipTests` (`vaadin-maven-plugin` prepare/build-frontend, production mode).
   Needs Node; Vaadin downloads it if missing.
 - Run: `java -jar hawkbit-ui/target/hawkbit-ui-0-SNAPSHOT.jar` (repackaged executable jar).
+- Test raw filter completion from the repository root:
+  `node --test hawkbit-ui/src/test/js/target-filter-completion.test.cjs`.
+  See `README.md` for the browser test.
 
 ## Rules
 
