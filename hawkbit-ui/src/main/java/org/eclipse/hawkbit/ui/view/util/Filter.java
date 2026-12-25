@@ -152,16 +152,21 @@ public final class Filter extends Div {
         switch (value) {
             case Collection<?> coll -> {
                 final StringBuilder sb = new StringBuilder();
-                coll.forEach(next -> sb.append(key).append("==").append(next).append(','));
+                coll.forEach(next -> sb.append(key).append("==").append(quote(next)).append(','));
                 return sb.substring(0, sb.length() - 1);
             }
             case Optional<?> opt -> {
-                return opt.map(o -> key + "==" + o).orElse(null);
+                return opt.map(o -> key + "==" + quote(o)).orElse(null);
             }
             default -> {
-                return key + "==" + value;
+                return key + "==" + quote(value);
             }
         }
+    }
+
+    // quotes the value since it could contain RSQL reserved characters (e.g. whitespace, quotes, parentheses)
+    private static String quote(final Object value) {
+        return "\"" + value.toString().replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
     private static void clear(final Stream<Component> components) {
